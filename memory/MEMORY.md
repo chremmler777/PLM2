@@ -80,3 +80,4 @@
 - [Silao import 2026-10-30](silao-import-2026-10-30.md) — VW316PA/AU436 on prod from Silao SharePoint; scripts + held items
 - [DFM entry delete 2026-10-30](dfm-entry-delete-2026-10-30.md) — deployed, prod alembic 117; ECR branches renumber from 118
 - [1994 197/793 TM 004 2026-11-02](1994-197-793-tm004-2026-11-02.md) — 886.197 E3 · 004 (3333), 881.793 E2 · 004 (3334), signed DFM sheets on the revisions, FZ drafts 2261/2263 closed, mailed
+- [2277 972.A TM 005 TOOLING E3 2026-11-02](2277-972a-tm005-tooling-e3-2026-11-02.md) — E3 · 005 id 3335, E2 FEA_CM auto-superseded (no reject), mailed
