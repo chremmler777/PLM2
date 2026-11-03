@@ -77,6 +77,7 @@
 - [1994 E2 admin activation 2026-10-28](1994-e2-admin-activation-2026-10-28.md) — 886.197/883.607/887.233 E2 active (administrative, official + no impact), CR-2026-0008 cancelled, 2122 investigation draft still open
 - [HRS bonus hot runners 2026-10-28](hrs-bonus-hot-runner-2026-10-28.md) — PARKED, Brandon tracks HRS by hand; 15-tool feed system reference (7 heated sprues); 2277 back panel SVG vs FlexFlow open till mid-Nov
 - [1994 479 E2 TM 004 2026-10-29](1994-479-e2-tm004-2026-10-29.md) — 206.881.479 TM 004 TOOLING as E2 · 004 (id 2278, intake 15 pending), FZ E1.1 2262 closed, mailed
+- [1994 479 E3 TM 005 official 2026-11-03](1994-479-e3-tm005-official-2026-11-03.md) — 206.881.479 TM 005 TOOLING as E3 · 005 (rev 3338), administrative + active as official, E2 archived / intake 15 superseded, mailed
 - [Silao import 2026-10-30](silao-import-2026-10-30.md) — VW316PA/AU436 on prod from Silao SharePoint; scripts + held items
 - [DFM entry delete 2026-10-30](dfm-entry-delete-2026-10-30.md) — deployed, prod alembic 117; ECR branches renumber from 118
 - [1994 197/793 TM 004 2026-11-02](1994-197-793-tm004-2026-11-02.md) — 886.197 E3 · 004 (3333), 881.793 E2 · 004 (3334), signed DFM sheets on the revisions, FZ drafts 2261/2263 closed, mailed
