@@ -79,6 +79,7 @@
 - [1994 479 E2 TM 004 2026-10-29](1994-479-e2-tm004-2026-10-29.md) — 206.881.479 TM 004 TOOLING as E2 · 004 (id 2278, intake 15 pending), FZ E1.1 2262 closed, mailed
 - [1994 479 E3 TM 005 official 2026-11-03](1994-479-e3-tm005-official-2026-11-03.md) — 206.881.479 TM 005 TOOLING as E3 · 005 (rev 3338), administrative + active as official, E2 archived / intake 15 superseded, mailed
 - [1994 799 E2 TM 005 official 2026-11-03](1994-799-e2-tm005-official-2026-11-03.md) — 206.881.799 TM 005 TOOLING DFM package as E2 · 005 (rev 3340) + signed DFM sheet, administrative + active; FZ E1.3 still open
+- [1994 800/219 E2 TOOLING official 2026-11-03](1994-800-219-e2-tooling-official-2026-11-03.md) — 206.881.800 E2 · 005 (rev 3343), 206.885.219 E2 · 006 (rev 3344), administrative + active; 607 TM 004 UPDATE held
 - [Silao import 2026-10-30](silao-import-2026-10-30.md) — VW316PA/AU436 on prod from Silao SharePoint; scripts + held items
 - [DFM entry delete 2026-10-30](dfm-entry-delete-2026-10-30.md) — deployed, prod alembic 117; ECR branches renumber from 118
 - [1994 197/793 TM 004 2026-11-02](1994-197-793-tm004-2026-11-02.md) — 886.197 E3 · 004 (3333), 881.793 E2 · 004 (3334), signed DFM sheets on the revisions, FZ drafts 2261/2263 closed, mailed
