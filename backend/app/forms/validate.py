@@ -5,8 +5,15 @@ from app.forms.expr import evaluate, ExprError
 
 FIELD_TYPES = {"text", "multiline", "number", "date", "checkbox", "choice", "multichoice", "user", "computed"}
 PREFILL_ROOTS = {"project.code", "project.name", "project.plant", "user.me", "user.me_name", "date.today", "team.members"}
-SIGNATURE_ROLES = ("md", "pm", "quality", "dt")
+SIGNATURE_ROLES = ("md", "pm", "quality", "dt", "sales")
 CARDINALITIES = ("single", "multi")
+
+
+def signature_roles(entry: str) -> list[str]:
+    """The roles of one entry of a definition's `signatures` list. An entry is
+    one role ("pm") or several joined by "|" ("pm|sales"): one signature by
+    any one of them fills the entry."""
+    return entry.split("|")
 
 
 def _template_item_refs(template: dict) -> set[str]:
@@ -35,9 +42,15 @@ def validate_definition(body: dict, template: dict) -> list[str]:
     for ref in body.get("sep_items", []):
         if ref not in refs:
             p.append(f"sep_items: unknown SEP item {ref}")
-    for role in body.get("signatures", []):
-        if role not in SIGNATURE_ROLES:
-            p.append(f"signatures: unknown role {role}")
+    signing: set[str] = set()
+    for entry in body.get("signatures", []):
+        for role in signature_roles(entry) if isinstance(entry, str) else [entry]:
+            if role not in SIGNATURE_ROLES:
+                p.append(f"signatures: unknown role {role}")
+            elif role in signing:
+                p.append(f"signatures: role {role} is named twice")
+            else:
+                signing.add(role)
     section_ids: set[str] = set()
     for s in body["sections"]:
         sid = s.get("id")
@@ -47,6 +60,10 @@ def validate_definition(body: dict, template: dict) -> list[str]:
         if s.get("kind") not in ("fields", "table"):
             p.append(f"section {sid}: kind must be fields or table")
             continue
+        owners = s.get("owner_departments")
+        if owners is not None and (not isinstance(owners, list) or not owners
+                                   or any(not isinstance(o, str) or not o.strip() for o in owners)):
+            p.append(f"section {sid}: owner_departments must be a list of department names")
         members = s.get("fields" if s["kind"] == "fields" else "columns", [])
         ids = [m.get("id") for m in members]
         if len(set(ids)) != len(ids):
@@ -62,6 +79,12 @@ def validate_definition(body: dict, template: dict) -> list[str]:
                 _check_expr(m.get("expr", ""), ids, p, where)
             if "prefill" in m and m["prefill"] not in PREFILL_ROOTS:
                 p.append(f"{where}: unknown prefill {m['prefill']}")
+            if "comment_if_no" in m:
+                # a "No" here needs text in the named field of the same section on submit
+                if s["kind"] != "fields" or m["type"] != "choice" or "No" not in (m.get("options") or []):
+                    p.append(f"{where}: comment_if_no needs a choice field with the option No in a fields section")
+                elif m["comment_if_no"] == m.get("id") or m["comment_if_no"] not in ids:
+                    p.append(f"{where}: comment_if_no names no other field of the section: {m['comment_if_no']}")
         for f in s.get("footer", []) or []:
             if s["kind"] != "table":
                 p.append(f"section {sid}: footer only on tables")
@@ -96,6 +119,17 @@ def missing_for_submit(body: dict, data: dict) -> list[str]:
                     path = f"{s['id']}.{f['id']}"
                     if path not in missing:
                         missing.append(path)
+    # comment_if_no: the comment field is missing while one of its questions says No
+    for s in body["sections"]:
+        if s["kind"] != "fields":
+            continue
+        values = data.get(s["id"]) or {}
+        unexplained: dict[str, list[str]] = {}
+        for f in s["fields"]:
+            comment = f.get("comment_if_no")
+            if comment and values.get(f["id"]) == "No" and not str(values.get(comment) or "").strip():
+                unexplained.setdefault(comment, []).append(f["id"])
+        missing += [f"{s['id']}.{comment} (No on {', '.join(ids)})" for comment, ids in unexplained.items()]
     return missing
 
 

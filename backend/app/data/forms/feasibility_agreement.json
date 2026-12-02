@@ -1,0 +1,143 @@
+{
+  "key": "feasibility_agreement", "version": 1, "title": "New Project Team Feasibility Agreement",
+  "implements": "FM-SAL-0001-01 Rev. 08/29/24", "cardinality": "single", "gate_items": false,
+  "sep_items": ["K0/RG1:1"], "signatures": ["pm|sales"],
+  "required_for_submit": ["conclusion.result"],
+  "sections": [
+    {"id": "header", "title": "Project and request", "kind": "fields",
+     "owner_departments": ["Project Manager", "Sales"], "fields": [
+      {"id": "project_no", "label": "Project No.", "type": "text", "prefill": "project.code", "readonly": true},
+      {"id": "customer", "label": "Customer", "type": "text"},
+      {"id": "evaluation_date", "label": "Feasibility evaluation date", "type": "date"},
+      {"id": "originated_by", "label": "Feasibility evaluation originated by", "type": "text"},
+      {"id": "study_due_date", "label": "Feasibility study due date", "type": "date"},
+      {"id": "part_number", "label": "Part number", "type": "text"},
+      {"id": "part_name", "label": "Part name", "type": "text"},
+      {"id": "product_type", "label": "Product type", "type": "choice",
+       "options": ["Injected Component (Shoot-Ship)", "Injected Component + Assemblies", "Injected + Assembled + Painted"]},
+      {"id": "offer_number", "label": "Offer number", "type": "text"},
+      {"id": "origin", "label": "Origin", "type": "choice",
+       "options": ["New project", "Engineering change", "Annual quantity increase", "Project not awarded but previously quoted"]},
+      {"id": "rfq_received", "label": "RFQ received from the customer?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "rfq_version", "label": "RFQ version", "type": "text"},
+      {"id": "annual_volume", "label": "Annual volume quoted (pcs/year)", "type": "number", "min": 0},
+      {"id": "lifetime_years", "label": "Project lifetime (years)", "type": "number", "min": 0},
+      {"id": "chance_to_win", "label": "Chance to win the business (%)", "type": "number", "min": 0, "max": 100},
+      {"id": "sop", "label": "Customer SOP date", "type": "date"},
+      {"id": "eop", "label": "Customer EOP date", "type": "date"},
+      {"id": "ppap", "label": "Customer PPAP date", "type": "date"},
+      {"id": "delivery_term", "label": "Commercial term of delivery of the finished product", "type": "text"}
+    ]},
+    {"id": "checklist_pm", "title": "Evaluation checklist: Project Manager", "kind": "fields",
+     "owner_departments": ["Project Manager"], "fields": [
+      {"id": "q1", "label": "1. Is product adequately defined (application requirements, etc.) to enable feasibility evaluation?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q2", "label": "2*. Is there adequate capacity to produce product?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q3", "label": "3*. Does the design allow the use of efficient material handling techniques?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q4", "label": "4. Does the product require validation tests different from those used at KTX?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q5", "label": "5*. Can the product be manufactured without incurring any unusual costs for capital equipment?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q6", "label": "6*. Can the product be manufactured without incurring any unusual impact on capacity for capital equipment?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q7", "label": "7*. Can the product be manufactured without incurring any unusual costs for tooling? (Provide details of the required tooling in the comments.)", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q8", "label": "8*. Can the product be manufactured without incurring any unusual alternative manufacturing methods?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q10", "label": "10. Can Engineering Performance Specifications be met as written?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q11", "label": "11*. According to the developments to be made, is the customer PPAP date reachable?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "comments", "label": "Comments", "type": "multiline",
+       "help": "Comments on the \"No\" answers. Any feasibility risk goes into the risks table of your block."}
+    ]},
+    {"id": "checklist_sales", "title": "Evaluation checklist: Sales", "kind": "fields",
+     "owner_departments": ["Sales"], "fields": [
+      {"id": "q9", "label": "9*. Can the product be manufactured without incurring any unusual impact to any patented design?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q21", "label": "21. Is the customer known by the Organization?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q22", "label": "22*. If it is a new customer for the Organization, are the Customer Specific Requirements or the Customer Quality Manual available?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q23", "label": "23. Does the product require a development of a new component from the Organization?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "comments", "label": "Comments", "type": "multiline",
+       "help": "Comments on the \"No\" answers. Any feasibility risk goes into the risks table of your block."}
+    ]},
+    {"id": "checklist_quality", "title": "Evaluation checklist: Quality", "kind": "fields",
+     "owner_departments": ["Quality"], "fields": [
+      {"id": "q12", "label": "12. Is statistical process control required on the product?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q13", "label": "13. Is statistical process control presently used on similar products?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q14", "label": "14*. Where statistical process control is used on similar products: are the processes in control and stable?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q15", "label": "15*. Where statistical process control is used on similar products: are Cpk's greater than 1.33?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q16", "label": "16. Can product be manufactured to tolerances specified on drawing?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "q17", "label": "17. Can product be manufactured with Cpk's that meet requirements?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "comments", "label": "Comments", "type": "multiline",
+       "help": "Comments on the \"No\" answers. Any feasibility risk goes into the risks table of your block."}
+    ]},
+    {"id": "checklist_purchasing", "title": "Evaluation checklist: Purchasing", "kind": "fields",
+     "owner_departments": ["Purchasing"], "fields": [
+      {"id": "q18", "label": "18*. The components can be quoted in the best possible way (zone, price)", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "q19", "label": "19. Are the component suppliers approved by the Organization?", "type": "choice", "options": ["Yes", "No"]},
+      {"id": "comments", "label": "Comments", "type": "multiline",
+       "help": "Comments on the \"No\" answers. Any feasibility risk goes into the risks table of your block."}
+    ]},
+    {"id": "checklist_logistics", "title": "Evaluation checklist: Logistics", "kind": "fields",
+     "owner_departments": ["Logistics"], "fields": [
+      {"id": "q20", "label": "20*. Can an existing logistic route be used for a customer and/or supplier?", "type": "choice", "options": ["Yes", "No"],
+       "comment_if_no": "comments", "help": "A \"No\" needs a comment."},
+      {"id": "comments", "label": "Comments", "type": "multiline",
+       "help": "Comments on the \"No\" answers. Any feasibility risk goes into the risks table of your block."}
+    ]},
+    {"id": "risks_pm_sales", "title": "Feasibility risks: Project Manager / Sales", "kind": "table", "min_rows": 0,
+     "owner_departments": ["Project Manager", "Sales"], "columns": [
+      {"id": "risk", "label": "Potential risk", "type": "multiline", "width": 3},
+      {"id": "probability", "label": "Probability", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "impact", "label": "Impact", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "measure", "label": "Preventive measure", "type": "multiline", "width": 3},
+      {"id": "exposure", "label": "Exposure", "type": "text", "width": 2}
+    ]},
+    {"id": "risks_quality", "title": "Feasibility risks: Quality", "kind": "table", "min_rows": 0,
+     "owner_departments": ["Quality"], "columns": [
+      {"id": "risk", "label": "Potential risk", "type": "multiline", "width": 3},
+      {"id": "probability", "label": "Probability", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "impact", "label": "Impact", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "measure", "label": "Preventive measure", "type": "multiline", "width": 3},
+      {"id": "exposure", "label": "Exposure", "type": "text", "width": 2}
+    ]},
+    {"id": "risks_purchasing_logistics", "title": "Feasibility risks: Purchasing / Logistics", "kind": "table", "min_rows": 0,
+     "owner_departments": ["Purchasing", "Logistics"], "columns": [
+      {"id": "risk", "label": "Potential risk", "type": "multiline", "width": 3},
+      {"id": "probability", "label": "Probability", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "impact", "label": "Impact", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "measure", "label": "Preventive measure", "type": "multiline", "width": 3},
+      {"id": "exposure", "label": "Exposure", "type": "text", "width": 2}
+    ]},
+    {"id": "risks_engineering", "title": "Feasibility risks: Engineering", "kind": "table", "min_rows": 0,
+     "owner_departments": ["Development", "Tool Engineer"], "columns": [
+      {"id": "risk", "label": "Potential risk", "type": "multiline", "width": 3},
+      {"id": "probability", "label": "Probability", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "impact", "label": "Impact", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "measure", "label": "Preventive measure", "type": "multiline", "width": 3},
+      {"id": "exposure", "label": "Exposure", "type": "text", "width": 2}
+    ]},
+    {"id": "risks_operations", "title": "Feasibility risks: Operations", "kind": "table", "min_rows": 0,
+     "owner_departments": ["Management"], "columns": [
+      {"id": "risk", "label": "Potential risk", "type": "multiline", "width": 3},
+      {"id": "probability", "label": "Probability", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "impact", "label": "Impact", "type": "choice", "options": ["High", "Medium", "Low"]},
+      {"id": "measure", "label": "Preventive measure", "type": "multiline", "width": 3},
+      {"id": "exposure", "label": "Exposure", "type": "text", "width": 2}
+    ]},
+    {"id": "conclusion", "title": "Conclusion", "kind": "fields",
+     "owner_departments": ["Project Manager", "Sales"], "fields": [
+      {"id": "result", "label": "Result", "type": "choice",
+       "options": ["Feasible. Product can be produced as specified with no revisions.",
+                   "Feasible. Changes recommended.",
+                   "Not feasible. Design revision required to produce product within the specified requirements."],
+       "help": "The product is NOT feasible if the answer to one of the first 4 considerations is \"No\"."},
+      {"id": "remarks", "label": "Remarks", "type": "multiline",
+       "help": "With the signature, Project Manager or Sales confirms to be aware of the Customer Specific Requirements and/or Supplier Quality Manual provided by the customer for this product."}
+    ]}
+  ]
+}

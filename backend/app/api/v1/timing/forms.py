@@ -14,6 +14,7 @@ from app.dependencies import get_current_user
 from app.models import get_db, User, Project
 from app.forms.loader import latest_definitions, latest_definition
 from app.forms import service as svc
+from app.forms.rights import reader_rights
 from app.forms.service import FormError
 
 logger = logging.getLogger(__name__)
@@ -56,7 +57,11 @@ def _def_dict(d) -> dict:
             "sep_items": d.body.get("sep_items", []), "signatures": d.body.get("signatures", [])}
 
 
-async def _inst_dict(db: AsyncSession, inst, full: bool = False, names: dict[int, str] | None = None) -> dict:
+async def _inst_dict(db: AsyncSession, inst, full: bool = False, names: dict[int, str] | None = None,
+                     user: User | None = None) -> dict:
+    """`user`: the reader; with `full` the answer then says what this user may
+    do and who owns each section (app/forms/rights.py): locked_sections,
+    can_submit, section_owners."""
     d = inst.definition
     sigs = svc.signatures_state(inst)
     if names is None:
@@ -77,6 +82,8 @@ async def _inst_dict(db: AsyncSession, inst, full: bool = False, names: dict[int
         out["definition"] = d.body
         out["events"] = [{"id": e.id, "user_id": e.user_id, "user_name": names.get(e.user_id), "event": e.event,
                           "role": e.role, "diff": e.diff, "created_at": e.created_at.isoformat()} for e in inst.events]
+        if user is not None:
+            out.update(await reader_rights(db, d.body, inst.project_id, user))
     return out
 
 
@@ -119,7 +126,7 @@ async def create_instance(project_id: int, body: CreateBody,
     except FormError as e:
         _raise(e)
     await db.commit()
-    return await _inst_dict(db, await svc.load_instance(db, inst.id), full=True)
+    return await _inst_dict(db, await svc.load_instance(db, inst.id), full=True, user=current_user)
 
 
 @router.get("/instances/{instance_id}", response_model=dict)
@@ -128,7 +135,7 @@ async def get_instance(instance_id: int, current_user: User = Depends(get_curren
         inst = await svc.load_instance(db, instance_id)
     except FormError as e:
         _raise(e)
-    return await _inst_dict(db, inst, full=True)
+    return await _inst_dict(db, inst, full=True, user=current_user)
 
 
 @router.get("/instances/{instance_id}/export.pdf")
@@ -148,14 +155,16 @@ async def export_pdf(instance_id: int, current_user: User = Depends(get_current_
                     headers={"Content-Disposition": f'attachment; filename="{payload["key"]}-{payload["project_id"]}-{inst.id}.pdf"'})
 
 
-async def _mutate(db, instance_id, fn, *args):
+async def _mutate(db, instance_id, user, fn, *args):
+    """Load the instance, run fn(db, inst, *args, user), commit and answer
+    with the instance as this user reads it."""
     try:
         inst = await svc.load_instance(db, instance_id)
-        inst = await fn(db, inst, *args)
+        inst = await fn(db, inst, *args, user)
     except FormError as e:
         _raise(e)
     await db.commit()
-    return await _inst_dict(db, await svc.load_instance(db, inst.id), full=True)
+    return await _inst_dict(db, await svc.load_instance(db, inst.id), full=True, user=user)
 
 
 @router.patch("/instances/{instance_id}", response_model=dict)
@@ -163,25 +172,25 @@ async def save_instance(instance_id: int, body: SaveBody,
                         current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     if len(json.dumps(body.data, default=str).encode()) > MAX_DATA_BYTES:
         raise HTTPException(status_code=413, detail="Form data is too large (limit 1 MB)")
-    return await _mutate(db, instance_id, lambda d, i, data, user: svc.save_instance(d, i, data, user, body.owner_id),
-                         body.data, current_user)
+    return await _mutate(db, instance_id, current_user,
+                         lambda d, i, data, user: svc.save_instance(d, i, data, user, body.owner_id), body.data)
 
 
 @router.post("/instances/{instance_id}/submit", response_model=dict)
 async def submit(instance_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await _mutate(db, instance_id, svc.submit_instance, current_user)
+    return await _mutate(db, instance_id, current_user, svc.submit_instance)
 
 
 @router.post("/instances/{instance_id}/reopen", response_model=dict)
 async def reopen(instance_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await _mutate(db, instance_id, svc.reopen_instance, current_user)
+    return await _mutate(db, instance_id, current_user, svc.reopen_instance)
 
 
 @router.post("/instances/{instance_id}/sign", response_model=dict)
 async def sign(instance_id: int, body: SignBody,
                current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await _mutate(db, instance_id, lambda d, i, user: svc.sign_instance(d, i, body.role.lower().strip(), user),
-                         current_user)
+    return await _mutate(db, instance_id, current_user,
+                         lambda d, i, user: svc.sign_instance(d, i, body.role.lower().strip(), user))
 
 
 @router.get("/my-forms", response_model=list[dict])

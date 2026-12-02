@@ -173,6 +173,31 @@ Two kinds.
  "footer": [{"label": "Open", "expr": "count(status == 'open')"}]}
 ```
 
+Section owners (added 2026-12-02 with `feasibility_agreement`): a section of
+either kind may carry `"owner_departments": ["Quality"]`, a list of PLM
+department names. Such a section can be changed only by an admin or by the
+responsible or backup of one of these departments on the project team
+(`app/forms/rights.py`); a save that changes it for anyone else is refused
+with 403. The instance answer lists the reader's `locked_sections`, the
+renderer shows them read-only with the owner, and leaves them out of the
+save so that two owners do not overwrite each other. A section without the
+setting is open to everyone, as before.
+
+The instance answer also carries `section_owners` (per owned section its
+departments and the names of who holds each on this project's team; a
+department nobody holds shows as such on the section) and `can_submit`. A
+form with owned sections is submitted and reopened only by an admin or by
+whoever may change every section that holds a `required_for_submit` path
+(403 otherwise); a form without owned sections by everyone, as before. At
+start the loader logs one warning per definition that names an owner
+department which is missing or retired in `wf_departments`, because only an
+admin could fill those sections.
+
+`comment_if_no` (added 2026-12-02): a choice field with the option `No` may
+name another field of its section, e.g. `"comment_if_no": "comments"`. On
+submit a `No` there needs text in that field; otherwise the 422 answer lists
+it in `missing` as `<section>.<field> (No on <question ids>)`.
+
 ### Field types
 
 `text`, `multiline`, `number` (`min`, `max`, `step`), `date`, `checkbox`,
@@ -219,6 +244,16 @@ Submit is allowed without signatures; the instance shows "awaiting
 signatures" until all are present. For the first
 batch: legitimization requires `md` and `pm`; deviation agreement requires
 `md`, `dt`, `pm`; the rest require none.
+
+Added 2026-12-02: role `sales`, and "any one of these" entries. An entry of
+the list is one role (`"pm"`) or several joined by `|` (`"pm|sales"`): one
+signature by any one of its roles fills the entry, and the state is keyed by
+the entry and names the role that signed. `pm`, `quality` and `sales` can be
+signed only by an admin or a member of the Project Manager, Quality or Sales
+department; `md` and `dt` are still not tied to a department. On a form with
+owned sections the rule is narrower: such a role is signed only by who holds
+its department on this project's team (responsible or backup), or an admin.
+The instance answer then carries `sign_roles`, the roles the reader may sign as.
 
 ### Reference documents
 

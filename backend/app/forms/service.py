@@ -10,8 +10,11 @@ from sqlalchemy.orm import selectinload
 from app.forms.compute import recompute
 from app.forms.loader import latest_definition
 from app.forms.prefill import build_prefill
+from app.forms.rights import (
+    SIGNATURE_DEPARTMENTS, locked_sections, may_sign_on_team, owned_sections, submit_departments,
+)
 from app.forms.risks import KEY as RISK_FORM_KEY, carry_over_lop_keys
-from app.forms.validate import missing_for_submit, validate_data
+from app.forms.validate import missing_for_submit, signature_roles, validate_data
 from app.models import User, Project
 from app.models.forms import FormInstance, FormEvent, FormDefinition
 from app.models.sep import SepWorkItem, SepGate, SepItemAudit
@@ -79,6 +82,13 @@ def _diff(old: dict, new: dict, prefix: str = "") -> dict:
     return out
 
 
+def _refusal(body: dict, refused: list[str]) -> str:
+    """The 403 text for a save that changes sections of other owners."""
+    parts = [f"{s['title']} (owner: {', '.join(s['owner_departments'])})"
+             for s in body["sections"] if s["id"] in refused]
+    return f"You may not change: {'; '.join(parts)}"
+
+
 async def save_instance(db: AsyncSession, inst: FormInstance, data: dict, user: User,
                         owner_id: int | None = None) -> FormInstance:
     if inst.status == "submitted":
@@ -88,7 +98,18 @@ async def save_instance(db: AsyncSession, inst: FormInstance, data: dict, user: 
         raise FormError(422, "Invalid form data", {"problems": problems})
     if inst.definition.key == RISK_FORM_KEY:
         data = carry_over_lop_keys(inst.data, data)
+    # Sections of other owners (app/forms/rights.py): one the client left out
+    # keeps its stored value (the renderer leaves them out, so two owners who
+    # save at the same time do not overwrite each other); one sent changed is
+    # refused. A form without owned sections has none locked.
+    locked = await locked_sections(db, inst.definition.body, inst.project_id, user)
+    stored = recompute(inst.definition.body, inst.data or {}) if locked else {}
+    if locked:
+        data = {**data, **{sid: stored.get(sid) for sid in locked if sid not in data}}
     new = recompute(inst.definition.body, data)
+    refused = [sid for sid in locked if new.get(sid) != stored.get(sid)]
+    if refused:
+        raise FormError(403, _refusal(inst.definition.body, refused), {"sections": refused})
     diff = _diff(inst.data or {}, new)
     if owner_id is not None and owner_id != inst.owner_id:
         diff["owner_id"] = [inst.owner_id, owner_id]
@@ -115,7 +136,16 @@ def _audit(item: SepWorkItem, user_id: int, old: str, new: str) -> SepItemAudit:
     return SepItemAudit(item_id=item.id, user_id=user_id, field="status", old_value=old, new_value=new)
 
 
+async def _check_may_submit(db: AsyncSession, inst: FormInstance, user: User, verb: str) -> None:
+    """Submit and reopen of a form with owned sections belong to whoever owns
+    the sections that must be complete (app/forms/rights.py), or an admin."""
+    departments = await submit_departments(db, inst.definition.body, inst.project_id, user)
+    if departments:
+        raise FormError(403, f"Only {' or '.join(departments)} on the project team, or an admin, can {verb} this form")
+
+
 async def submit_instance(db: AsyncSession, inst: FormInstance, user: User) -> FormInstance:
+    await _check_may_submit(db, inst, user, "submit")
     if inst.status == "submitted":
         raise FormError(409, "Form already submitted")
     missing = missing_for_submit(inst.definition.body, inst.data or {})
@@ -149,6 +179,7 @@ def _last_submitted_items(inst: FormInstance) -> set[int]:
 
 
 async def reopen_instance(db: AsyncSession, inst: FormInstance, user: User) -> FormInstance:
+    await _check_may_submit(db, inst, user, "reopen")
     if inst.status != "submitted":
         raise FormError(409, "Only submitted forms can be reopened")
     flipped = _last_submitted_items(inst)
@@ -172,31 +203,55 @@ def _events_since_submit(inst: FormInstance) -> list[FormEvent]:
     return inst.events[idx:]
 
 
+def _signature_entry(entries: list[str], role: str | None) -> str | None:
+    """The entry of the definition's `signatures` list this role signs: the
+    role itself, or the "any one of these" entry that names it ("pm|sales")."""
+    return next((entry for entry in entries if role in signature_roles(entry)), None)
+
+
 def signatures_state(inst: FormInstance) -> dict:
-    roles = inst.definition.body.get("signatures", [])
-    state = {r: None for r in roles}
+    """Signature entry -> who signed it since the last submit (None: pending)."""
+    entries = inst.definition.body.get("signatures", [])
+    state = {entry: None for entry in entries}
     if inst.status != "submitted":
         return state
     for e in _events_since_submit(inst):
-        if e.event == "signed" and e.role in state:
-            state[e.role] = {"user_id": e.user_id, "at": e.created_at.isoformat()}
+        entry = _signature_entry(entries, e.role) if e.event == "signed" else None
+        if entry:
+            state[entry] = {"user_id": e.user_id, "at": e.created_at.isoformat(), "role": e.role}
     return state
 
 
+async def _may_sign_as(db: AsyncSession, user: User, role: str) -> bool:
+    """A role tied to a department on a form without owned sections: admin or
+    any member of that department, as before."""
+    from app.services.change_service import ChangeService
+    if role in ("pm", "quality"):
+        return await ChangeService.user_can_sign_off(db, user, role)
+    # the test user_can_sign_off runs for PM and Quality, for the role's own department
+    return await ChangeService._user_in_department(db, user, SIGNATURE_DEPARTMENTS[role])
+
+
 async def sign_instance(db: AsyncSession, inst: FormInstance, role: str, user: User) -> FormInstance:
-    roles = inst.definition.body.get("signatures", [])
-    if role not in roles:
+    entries = inst.definition.body.get("signatures", [])
+    entry = _signature_entry(entries, role)
+    if entry is None:
+        roles = [r for e in entries for r in signature_roles(e)]
         raise FormError(400, f"Role must be one of: {', '.join(roles) or 'none'}")
     if inst.status != "submitted":
         raise FormError(409, "Form must be submitted before signing")
-    if role in ("pm", "quality"):
-        from app.services.change_service import ChangeService
-        if not await ChangeService.user_can_sign_off(db, user, role):
-            who = "Quality" if role == "quality" else "Project Manager"
-            raise FormError(403, f"Only {who} or an admin may sign as {role.upper()}")
+    if role in SIGNATURE_DEPARTMENTS:
+        if owned_sections(inst.definition.body):
+            # a form with section owners is signed by the role's seat on this project's team
+            if not await may_sign_on_team(db, inst.project_id, role, user):
+                raise FormError(403, f"Only {SIGNATURE_DEPARTMENTS[role]} on the project team, or an admin, "
+                                     f"may sign as {role.upper()}")
+        elif not await _may_sign_as(db, user, role):
+            raise FormError(403, f"Only {SIGNATURE_DEPARTMENTS[role]} or an admin may sign as {role.upper()}")
     state = signatures_state(inst)
-    if state[role]:
-        raise FormError(409, f"{role.upper()} has already signed")
+    if state[entry]:
+        # an "any one of these" entry is filled by the first of its roles
+        raise FormError(409, f"{state[entry]['role'].upper()} has already signed")
     if any(s and s["user_id"] == user.id for s in state.values()):
         raise FormError(409, "Each role must be signed by a different user")
     inst.events.append(FormEvent(user_id=user.id, event="signed", role=role))

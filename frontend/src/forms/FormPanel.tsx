@@ -85,13 +85,20 @@ export default function FormPanel({ instanceId, onClose }: { instanceId: number;
   const done = (label: string) => () => { toast.success(label); refresh(); };
   const fail = (e: unknown) => toast.error(errDetail(e));
 
+  // Sections of other owners are left out of the save: the server keeps what
+  // it has for them, so two owners who save at the same time do not overwrite
+  // each other with an old copy.
+  const locked = inst?.locked_sections ?? [];
+  const payload = () => (locked.length === 0 || !draft ? draft
+    : Object.fromEntries(Object.entries(draft).filter(([sid]) => !locked.includes(sid))));
+
   const save = useMutation({
-    mutationFn: async () => client.patch(`/v1/forms/instances/${instanceId}`, { data: draft }),
+    mutationFn: async () => client.patch(`/v1/forms/instances/${instanceId}`, { data: payload() }),
     onSuccess: done('Saved'), onError: fail,
   });
   const submit = useMutation({
     mutationFn: async () => {
-      await client.patch(`/v1/forms/instances/${instanceId}`, { data: draft });
+      await client.patch(`/v1/forms/instances/${instanceId}`, { data: payload() });
       return client.post(`/v1/forms/instances/${instanceId}/submit`);
     },
     onSuccess: done('Submitted'), onError: (e: unknown) => toast.error(submitError(e)),
@@ -107,7 +114,20 @@ export default function FormPanel({ instanceId, onClose }: { instanceId: number;
 
   const dirty = inst !== undefined && draft !== null && JSON.stringify(draft) !== JSON.stringify(inst.data);
   const editable = inst ? inst.status !== 'submitted' : false;
-  const pendingRoles = inst ? Object.entries(inst.signatures).filter(([, s]) => !s).map(([r]) => r) : [];
+  // nothing to save for a reader who owns no section of the form
+  const canFill = editable && (inst?.definition?.sections.some((s) => !locked.includes(s.id)) ?? true);
+  // Submit and reopen belong to whoever owns the sections that must be complete
+  // (server rule, app/forms/rights.py); an answer without the flag hides nothing.
+  const canSubmit = inst?.can_submit !== false;
+  const submitOwners = (inst?.definition?.sections ?? [])
+    .filter((s) => inst?.definition?.required_for_submit.some((p) => p.split('.')[0] === s.id))
+    .flatMap((s) => s.owner_departments ?? []).filter((d, i, a) => a.indexOf(d) === i);
+  // a pending "any one of these" entry ("pm|sales") offers each of its roles; on a form
+  // with section owners only the roles the reader holds on the project team (sign_roles)
+  const pendingRoles = inst
+    ? Object.entries(inst.signatures).filter(([, s]) => !s).flatMap(([entry]) => entry.split('|'))
+      .filter((role) => inst.sign_roles === undefined || inst.sign_roles.includes(role))
+    : [];
   const status = inst ? STATUS_STYLE[inst.status] ?? STATUS_STYLE.draft : STATUS_STYLE.draft;
 
   return (
@@ -166,7 +186,8 @@ export default function FormPanel({ instanceId, onClose }: { instanceId: number;
 
             <div className="flex-1 overflow-y-auto bg-slate-900/40 px-5 py-5">
               {inst.definition && (
-                <FormRenderer body={inst.definition} data={draft} onChange={setDraft} readOnly={!editable} users={users} />
+                <FormRenderer body={inst.definition} data={draft} onChange={setDraft} readOnly={!editable} users={users}
+                  lockedSections={locked} sectionOwners={inst.section_owners} />
               )}
 
               {Object.keys(inst.signatures).length > 0 && (
@@ -181,9 +202,11 @@ export default function FormPanel({ instanceId, onClose }: { instanceId: number;
                             : <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><circle cx="8" cy="8" r="5.5" /><path d="M8 5.5V8l1.8 1.2" /></svg>}
                         </span>
                         <div className="min-w-0">
-                          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">{role}</div>
+                          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">{role.split('|').join(' or ')}</div>
                           <div className={`break-words text-sm ${s ? 'text-slate-100' : 'text-slate-500'}`}>
-                            {s ? `${s.user_name ?? 'unknown'} · ${fmtDate(s.at)}` : 'pending'}
+                            {s
+                              ? `${s.user_name ?? 'unknown'}${role.includes('|') && s.role ? ` as ${s.role.toUpperCase()}` : ''} · ${fmtDate(s.at)}`
+                              : 'pending'}
                           </div>
                         </div>
                       </li>))}
@@ -211,18 +234,22 @@ export default function FormPanel({ instanceId, onClose }: { instanceId: number;
             </div>
 
             <footer className="flex flex-wrap items-center gap-2 border-t border-slate-700 bg-slate-800 px-5 py-3">
-              {editable && (
+              {canFill && (
                 <button onClick={() => save.mutate()} disabled={save.isPending} className={BTN_SECONDARY}>
                   {save.isPending && <Spinner />}Save
                 </button>)}
-              {editable && (
+              {editable && canSubmit && (
                 <button onClick={() => submit.mutate()} disabled={submit.isPending} className={BTN_PRIMARY}>
                   {submit.isPending && <Spinner />}Submit
                 </button>)}
-              {!editable && (
+              {!editable && canSubmit && (
                 <button onClick={() => reopen.mutate()} disabled={reopen.isPending} className={BTN_AMBER}>
                   {reopen.isPending && <Spinner />}Reopen
                 </button>)}
+              {!canSubmit && (
+                <p className="text-xs leading-relaxed text-slate-400">
+                  {`Only ${submitOwners.join(' or ') || 'the owner'} on the project team, or an admin, can ${editable ? 'submit' : 'reopen'} this form.`}
+                </p>)}
               {!editable && pendingRoles.map((r) => (
                 <button key={r} onClick={() => sign.mutate(r)} disabled={sign.isPending} className={BTN_EMERALD}>
                   Sign as {r.toUpperCase()}
