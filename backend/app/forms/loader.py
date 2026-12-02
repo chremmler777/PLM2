@@ -8,7 +8,9 @@ from pathlib import Path
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.forms.rights import owner_departments
 from app.models.forms import FormDefinition
+from app.models.workflow import Department
 
 logger = logging.getLogger(__name__)
 DEFINITIONS_DIR = Path(__file__).resolve().parents[1] / "data" / "forms"
@@ -23,11 +25,34 @@ def read_definition_files() -> list[dict]:
     return out
 
 
+async def warn_unusable_owner_departments(session: AsyncSession, bodies: list[dict]) -> int:
+    """Log one warning per definition that names an owner department which is
+    missing or retired in wf_departments: nobody can hold it on a project
+    team, so its sections would be locked for everyone but an admin (a typo
+    in the definition looks the same). Returns the number of warnings."""
+    wanted = set().union(*(owner_departments(b) for b in bodies)) if bodies else set()
+    if not wanted:
+        return 0
+    active = dict((await session.execute(
+        select(Department.name, Department.is_active).where(Department.name.in_(sorted(wanted))))).all())
+    warned = 0
+    for body in bodies:
+        unusable = [f"{d} ({'retired' if d in active else 'missing'})"
+                    for d in sorted(owner_departments(body)) if not active.get(d)]
+        if unusable:
+            logger.warning("Form definition %s: owner department not usable: %s. Only an admin can fill its sections.",
+                           body["key"], ", ".join(unusable))
+            warned += 1
+    return warned
+
+
 async def load_definitions(session: AsyncSession) -> int:
     existing = {(k, v) for k, v in (await session.execute(
         select(FormDefinition.key, FormDefinition.version))).all()}
     inserted = 0
-    for body in read_definition_files():
+    bodies = read_definition_files()
+    await warn_unusable_owner_departments(session, bodies)
+    for body in bodies:
         if (body["key"], body["version"]) in existing:
             continue
         session.add(FormDefinition(

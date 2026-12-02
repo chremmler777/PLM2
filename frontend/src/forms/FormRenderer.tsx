@@ -1,9 +1,15 @@
 import { recompute } from './compute';
 import { formatNumber } from '../lib/format';
-import type { FormDefinitionBody, FormData, FieldDef, Row, TableSection } from './types';
+import type { FormDefinitionBody, FormData, FieldDef, Row, Section, SectionOwner, TableSection } from './types';
 
 interface UserOption { id: number; name: string }
-interface Props { body: FormDefinitionBody; data: FormData; onChange: (next: FormData) => void; readOnly?: boolean; users: UserOption[] }
+interface Props {
+  body: FormDefinitionBody; data: FormData; onChange: (next: FormData) => void; readOnly?: boolean; users: UserOption[];
+  /** Sections of other owners (owner_departments): shown read-only, with who fills them in. */
+  lockedSections?: string[];
+  /** Per owned section: who holds its departments on the project team. Without it only the departments are named. */
+  sectionOwners?: Record<string, SectionOwner[]>;
+}
 
 // Matches the app's input vocabulary (see components/changes/*): rounded-lg, slate-900 well, slate-700 hairline.
 const INPUT = 'w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 ' +
@@ -149,20 +155,42 @@ function TableEditor({ s, rows, footer, onRows, readOnly, users }:
   );
 }
 
-export default function FormRenderer({ body, data, onChange, readOnly = false, users }: Props) {
+export default function FormRenderer({ body, data, onChange, readOnly = false, users, lockedSections = [], sectionOwners }: Props) {
   const computed = recompute(body, data);
   const update = (next: FormData) => onChange(recompute(body, next));
+  const owners = (s: Section) => s.owner_departments ?? [];
+  const people = (s: Section, department: string) =>
+    sectionOwners?.[s.id]?.find((o) => o.department === department)?.people;
+  // locked: the form is open for editing, but this section is not the reader's
+  const locked = (s: Section) => !readOnly && lockedSections.includes(s.id);
+  // vacant: nobody on the project team holds any of the section's departments (unknown without sectionOwners)
+  const vacant = (s: Section) => !readOnly && owners(s).length > 0 && owners(s).every((d) => people(s, d)?.length === 0);
   return (
     <div className="space-y-7">
       {body.sections.map((s, idx) => (
         <section key={s.id} className="rounded-lg border border-slate-700/70 bg-slate-800 p-4 shadow-panel">
-          <header className="mb-4 flex items-baseline gap-2">
+          <header className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="font-mono text-[11px] text-slate-600">{String(idx + 1).padStart(2, '0')}</span>
             <h4 className="text-sm font-semibold tracking-tight text-slate-100">{s.title}</h4>
+            {owners(s).map((d) => (
+              <span key={d} className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-300">
+                Owner: {d}
+                {people(s, d) && (people(s, d)!.length > 0
+                  ? ` · ${people(s, d)!.join(', ')}`
+                  : <span className="text-amber-300"> · nobody yet</span>)}
+              </span>))}
             {s.kind === 'table' && (
               <span className="ml-auto font-mono text-[11px] text-slate-500 tabular-nums">
                 {((computed[s.id] as Row[]) ?? []).length} {((computed[s.id] as Row[]) ?? []).length === 1 ? 'row' : 'rows'}
               </span>)}
+            {vacant(s) && (
+              <p className="basis-full text-xs leading-relaxed text-amber-300">
+                {`Nobody on the project team holds ${owners(s).join(' or ')} yet. Only an admin can fill this section.`}
+              </p>)}
+            {locked(s) && !vacant(s) && (
+              <p className="basis-full text-xs leading-relaxed text-slate-400">
+                {`Read-only for you: only the responsible or backup for ${owners(s).join(' or ')} on the project team, or an admin, can change this section.`}
+              </p>)}
           </header>
           {s.kind === 'fields' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3.5">
@@ -175,7 +203,7 @@ export default function FormRenderer({ body, data, onChange, readOnly = false, u
                     <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-400">
                       {f.label}{f.required && <span className="ml-0.5 text-sky-400">*</span>}
                     </label>
-                    <FieldInput id={id} f={f} value={vals[f.id]} readOnly={readOnly} users={users}
+                    <FieldInput id={id} f={f} value={vals[f.id]} readOnly={readOnly || locked(s)} users={users}
                       onChange={(v) => update({ ...computed, [s.id]: { ...vals, [f.id]: v } })} />
                     {f.help && <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{f.help}</p>}
                   </div>);
@@ -183,7 +211,7 @@ export default function FormRenderer({ body, data, onChange, readOnly = false, u
             </div>
           ) : (
             <TableEditor s={s} rows={(computed[s.id] as Row[]) ?? []} footer={computed[`${s.id}_footer`] as Record<string, unknown> | undefined}
-              onRows={(rows) => update({ ...computed, [s.id]: rows })} readOnly={readOnly} users={users} />
+              onRows={(rows) => update({ ...computed, [s.id]: rows })} readOnly={readOnly || locked(s)} users={users} />
           )}
         </section>
       ))}
