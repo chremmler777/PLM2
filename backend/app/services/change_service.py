@@ -1353,10 +1353,15 @@ class ChangeService:
         quoted, the release deadline (release_due_date) once one is set at
         acceptance / internal approval. None when nothing is active (terminal
         statuses, internal changes before approval, quoted changes waiting on
-        the customer)."""
+        the customer). 'waiting' when a deadline is active but the offer is
+        out and the customer has not decided (due_rules.waits_on_customer,
+        Christoph 2026-12-11): never at risk or overdue, the clock stops."""
         kind = change.active_deadline
         if kind is None:
             return None
+        from app.services.due_rules import waits_on_customer
+        if waits_on_customer(change):
+            return "waiting"
         due = change.release_due_date if kind == "release" else change.required_by_date
         from sqlalchemy.orm import selectinload
         from app.models.workflow import WfInstance, WfTemplate

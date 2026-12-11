@@ -47,6 +47,16 @@ describe('DeadlineChip', () => {
     render(<DeadlineChip date={addDaysIso(todayIso(), -2)} state="overdue" kind="release" />)
     expect(screen.getByTestId('deadline-chip').textContent).toBe('Release 2 d overdue')
   })
+  it('a waiting quoted change (offer out, customer deciding) is never red or overdue', () => {
+    render(<DeadlineChip date={addDaysIso(todayIso(), -2)} state="waiting" kind="release" />)
+    const chip = screen.getByTestId('deadline-chip')
+    expect(chip.className).not.toContain('red')
+    expect(chip.textContent).not.toMatch(/overdue/)
+    expect(chip.textContent).toBe(`Release ${formatDate(addDaysIso(todayIso(), -2))}`)
+    cleanup()
+    render(<DeadlineChip date={addDaysIso(todayIso(), -2)} state="waiting" />)
+    expect(screen.getByTestId('deadline-chip').textContent).not.toMatch(/overdue/)
+  })
   it('uses the same short words in lists: today, in n d, n d overdue', () => {
     expect(deadlineText(0)).toBe('today')
     expect(deadlineText(5)).toBe('in 5 d')

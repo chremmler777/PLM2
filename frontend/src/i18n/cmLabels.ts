@@ -1688,6 +1688,10 @@ export const cmLabels: Record<string, Record<Lang, string>> = {
   'deadline.reason': { de: 'Begründung', en: 'Reason' },
   'deadline.set': { de: 'Termin setzen', en: 'Set deadline' },
   'deadline.overdue': { de: 'überfällig', en: 'overdue' },
+  'deadline.waitingCustomer': {
+    de: 'Angebot raus, der Kunde entscheidet: die Uhr steht',
+    en: 'Offer out, the customer decides: the clock stops',
+  },
   'deadline.quote': { de: 'Angebotstermin', en: 'Quote deadline' },
   'deadline.pushback': { de: 'Termin verschieben', en: 'Push back' },
   'deadline.pushbackHint': {

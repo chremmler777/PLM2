@@ -152,7 +152,9 @@ class ReportService:
         (set at acceptance / internal approval). Both are judged by calendar
         day — a deadline is a date, so delivering on the day counts as on time.
         `months` bounds the completed events by completion date (None = all
-        time); open overdue counts are always "as of today"."""
+        time); open overdue counts are always "as of today". A quoted change
+        waiting on the customer stays in open_total, never overdue or due."""
+        from app.services.due_rules import waits_on_customer
         now = datetime.utcnow()
         today = now.date()
         since = None
@@ -234,6 +236,8 @@ class ReportService:
                         late_rows.append(row(c, kind, due, done))
                 elif live:
                     k["open_total"] += 1
+                    if waits_on_customer(c):
+                        continue    # offer out: the clock stops (2026-12-11)
                     days_left = (due.date() - today).days
                     if days_left < 0:
                         k["open_overdue"] += 1

@@ -185,6 +185,18 @@ describe('MyTasksPage change tasks by kind', () => {
     expect(hint.textContent).not.toContain(t('tasks.hint.impactOpen'))
   })
 
+  it('the customer answer row is info only: no red, no overdue, no Late', async () => {
+    await renderWith(changeTask({
+      kind: 'customer_response', due_date: '2026-06-01T23:59:59', overdue: false,
+      late: false, waits_on_customer: true,
+    }))
+    const chip = screen.getByTestId('task-due').querySelector('[data-testid="deadline-chip"]')
+    expect(chip?.className).not.toContain('red')
+    expect(chip?.textContent).not.toMatch(/overdue/)
+    expect(screen.queryByTestId('task-late')).toBeNull()
+    expect(screen.getByTestId('task-due').textContent).toContain('1 Jun 2026')
+  })
+
   it('opens the impacted tab for an impact confirmation, with its due date and overdue mark', async () => {
     await renderWith(changeTask({
       kind: 'impact_confirm', due_date: '2026-06-01T23:59:59', overdue: true,

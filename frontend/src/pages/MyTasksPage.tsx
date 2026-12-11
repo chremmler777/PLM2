@@ -671,14 +671,15 @@ const taskHint = (task: ChangeTask): string | null => {
  *  department and the lead see it then). */
 function DueCell({ due, overdue, task }: {
   due: string | null; overdue: boolean;
-  task?: Pick<ChangeTask, 'deadline_date' | 'deadline_kind' | 'urgent' | 'late' | 'escalation'>;
+  task?: Pick<ChangeTask, 'deadline_date' | 'deadline_kind' | 'urgent' | 'late' | 'escalation' | 'waits_on_customer'>;
 }) {
   if (!due) return <span className="text-slate-500">-</span>;
   const note = task ? dueNote(task) : null;
   return (
     <span data-testid="task-due" className="inline-flex flex-col items-start gap-0.5">
       <span className="inline-flex items-center gap-1">
-        <DeadlineChip date={due} state={overdue ? 'overdue' : 'on_track'} />
+        <DeadlineChip date={due}
+          state={task?.waits_on_customer ? 'waiting' : overdue ? 'overdue' : 'on_track'} />
         {task?.late && (
           <span data-testid="task-late" title={lateHint(task.escalation)}
             className="rounded bg-red-900/60 px-1.5 text-[11px] font-semibold text-red-200">

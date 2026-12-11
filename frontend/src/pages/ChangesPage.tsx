@@ -35,6 +35,8 @@ const activeDue = (c: ChangeRequest): string | null =>
 /** Overdue: the backend says so, or the running deadline has passed. */
 const isOverdue = (c: ChangeRequest): boolean => {
   if (hasEnded(c)) return false;
+  // the offer is out, the customer decides: the clock stops (2026-12-11)
+  if (c.deadline_state === 'waiting') return false;
   if (c.deadline_state === 'overdue') return true;
   const due = activeDue(c);
   return !!due && daysUntil(due) < 0;

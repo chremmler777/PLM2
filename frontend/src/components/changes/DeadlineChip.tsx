@@ -7,6 +7,8 @@ const STATE_CLASS: Record<string, string> = {
   on_track: 'bg-sky-500/10 text-sky-300 border-sky-500/30',
   at_risk: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
   overdue: 'bg-red-500/10 text-red-300 border-red-500/30',
+  // the offer is out, the customer decides: the clock stops (2026-12-11)
+  waiting: 'bg-slate-500/10 text-slate-300 border-slate-500/30',
 }
 
 /** A due date relative to today, the same words in every list: "in 5 d", "today", "2 d overdue". */
@@ -25,13 +27,17 @@ export function DeadlineChip({ date, state, kind }: {
   const days = daysUntil(date)
   if (Number.isNaN(days)) return null
   const what = kind === 'release' ? 'Release' : kind === 'quote' ? 'Quote' : null
-  const label = what
+  // Waiting on the customer: a passed date is a date, not "overdue".
+  const paused = state === 'waiting' && days < 0
+  const label = paused
+    ? (what ? `${what} ${formatCalendarDate(date)}` : formatCalendarDate(date))
+    : what
     ? (days >= 0 ? `${what} in ${days} d` : `${what} ${Math.abs(days)} d overdue`)
     : deadlineText(days)
   return (
     <span data-testid="deadline-chip"
       className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-2 py-0.5 text-xs tabular-nums ${STATE_CLASS[state ?? 'on_track']}`}
-      title={formatCalendarDate(date)}>
+      title={state === 'waiting' ? t('deadline.waitingCustomer') : formatCalendarDate(date)}>
       {!what && <Clock aria-hidden="true" size={12} className="shrink-0" />}
       {label}
     </span>

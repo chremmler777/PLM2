@@ -232,7 +232,9 @@ export interface ChangeRequest {
   affected_plant_ids?: number[];
   required_by_date: string | null;
   required_by_reason: string | null;
-  deadline_state: 'on_track' | 'at_risk' | 'overdue' | null;
+  /** 'waiting': the offer is out and the customer has not decided
+   *  (Christoph 2026-12-11): the clock stops, never at risk or overdue. */
+  deadline_state: 'on_track' | 'at_risk' | 'overdue' | 'waiting' | null;
   /** The project the change belongs to, denormalised for lists and headers. */
   project_number?: string | null;
   project_name?: string | null;
@@ -653,6 +655,9 @@ export interface ChangeTask {
   deadline_date?: string | null;
   deadline_kind?: 'quote' | 'need_by' | null;
   urgent?: boolean;
+  /** customer_response rows: the offer is out, the customer decides; an
+   *  info row, never overdue or late (Christoph 2026-12-11). */
+  waits_on_customer?: boolean;
   /** Per-kind extras of the C3 rows. */
   label?: string | null;
   deviation_id?: number;

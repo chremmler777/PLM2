@@ -1518,8 +1518,8 @@ export default function ChangeDetailPage() {
               plants={allPlants.map((p) => ({ id: p.id, name: p.name }))}
               validatedWeightG={change.validated_part_weight_g}
               deadline={change.active_deadline === 'release'
-                ? { date: change.release_due_date, label: t('deadline.release') }
-                : { date: change.required_by_date, label: t('deadline.quote') }} />
+                ? { date: change.release_due_date, label: t('deadline.release'), waiting: change.deadline_state === 'waiting' }
+                : { date: change.required_by_date, label: t('deadline.quote'), waiting: change.deadline_state === 'waiting' }} />
           )}
           {/* What the offer is judged against: production-time delta and the
               risks nobody could close. */}
@@ -1568,8 +1568,8 @@ export default function ChangeDetailPage() {
                 plants={allPlants.map((p) => ({ id: p.id, name: p.name }))}
                 validatedWeightG={change.validated_part_weight_g}
                 deadline={change.active_deadline === 'release'
-                  ? { date: change.release_due_date, label: t('deadline.release') }
-                  : { date: change.required_by_date, label: t('deadline.quote') }} /> : null} />
+                  ? { date: change.release_due_date, label: t('deadline.release'), waiting: change.deadline_state === 'waiting' }
+                  : { date: change.required_by_date, label: t('deadline.quote'), waiting: change.deadline_state === 'waiting' }} /> : null} />
       )}
 
       {effectiveTab === 'd1' && (

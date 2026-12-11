@@ -150,7 +150,9 @@ export default function SummationView({
 }: {
   changeId: number
   /** The deadline the timing roll-up is measured against, when there is one. */
-  deadline?: { date: string | null; label: string }
+  deadline?: { date: string | null; label: string
+    /** Offer out, the customer decides: the date is never flagged (2026-12-11). */
+    waiting?: boolean }
   plants?: { id: number; name: string }[]
   /**
    * The weight once somebody has checked it against a real part. Until that
@@ -447,7 +449,7 @@ export default function SummationView({
                         {formatCalendarDate(addDaysIso(todayIso(), Math.ceil(leadDays)))}
                         {' · '}{deadline.label}:{' '}
                         {formatCalendarDate(deadline.date)}
-                        {Math.ceil(leadDays) > daysUntil(deadline.date) && (
+                        {!deadline.waiting && Math.ceil(leadDays) > daysUntil(deadline.date) && (
                           <span className="inline-flex items-center gap-1 text-red-300">
                             {' '}<CircleAlert aria-hidden="true" size={12} />{t('summation.pastDeadline')}
                           </span>

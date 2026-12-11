@@ -5,8 +5,9 @@ Cut 1: one notification a day to the configured managers
 change with what is late: department assessments and change tasks past
 due + 1 working day, the computed rows that owe a number or a decision
 (owed_items: costing input, sign-offs, internal approval, overrides),
-Sales' stage tasks (hand-over, quote, customer answer) by the task rule,
-and overdue change deadlines. Nothing
+Sales' stage tasks (hand-over, quote) by the task rule, and overdue
+change deadlines; a quoted change waiting on the customer is never late
+(due_rules.waits_on_customer, Christoph 2026-12-11). Nothing
 late, no digest. Sent at most once per recipient and day, read or not.
 Lateness is the sweep's own test (notification_sweep.escalated). Each
 recipient sees only the changes of their organization (change_service
@@ -42,6 +43,8 @@ DIGEST_KIND = "overdue_digest"
 #: The stage rows the digest watches (spec §0: "Sales tasks: Sales +
 #: Christoph's digest"), by the status that makes them owed. D2: the
 #: hand-over (captured) is the lead's, the quote and the answer Sales'.
+#: The answer only says who a change waits on (open_with), it is never
+#: late (late_entries, Christoph 2026-12-11).
 SALES_ROWS = {"captured": "hand over to scoping", "quoting": "create the quote",
               "quoted": "record the customer answer"}
 
@@ -259,17 +262,16 @@ async def late_entries(session: AsyncSession, changes: dict, now: datetime, *,
                ChangeChangelog.field_name == "status")
         .group_by(ChangeChangelog.change_id))).all())
     for c in changes.values():
-        if not c.customer_relevant:
+        # Christoph 2026-12-11: the offer is out, the customer's answer is
+        # not late for KTX (due_rules.waits_on_customer)
+        if not c.customer_relevant or c.status == "quoted":
             continue
         what = SALES_ROWS.get(c.status)
-        if c.status == "quoted" and c.customer_response not in (None, "pending"):
-            what = None
         if what is None:
             continue
         # A6-01: the one start rule, task clock floor included
         start = due_rules.start_of("sales", None, since.get(c.id), c.created_at, now)
-        due = (due_rules.add_wd(start, due_rules.CUSTOMER_CONTACT_WD)
-               if c.status == "quoted" else due_rules.task_due(start, c, "sales"))
+        due = due_rules.task_due(start, c, "sales")
         if due_rules.is_late(due, now):
             if c.status == "captured":
                 # D2: the hand-over is the lead's (no lead: Project Management)
@@ -298,6 +300,8 @@ async def late_entries(session: AsyncSession, changes: dict, now: datetime, *,
                 f"({owner}: resume, cancel or set a new date)")
 
     for c in changes.values() if deadlines else ():
+        if due_rules.waits_on_customer(c):
+            continue        # Christoph 2026-12-11: the clock stops
         kind = c.active_deadline
         due = (c.release_due_date if kind == "release"
                else c.required_by_date if kind == "quote" else None)

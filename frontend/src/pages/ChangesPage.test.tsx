@@ -227,6 +227,16 @@ describe('ChangesPage list polish (spec §16)', () => {
     expect(screen.queryByTestId('deadline-chip')).toBeNull()
   })
 
+  it('a quoted change waiting on the customer is not overdue past its need-by', async () => {
+    vi.mocked(changesApi.list).mockResolvedValue([
+      row({ status: 'quoted', active_deadline: 'release', release_due_date: '2020-01-01',
+            deadline_state: 'waiting' })] as never)
+    wrap()
+    const chip = await screen.findByTestId('deadline-chip')
+    expect(chip.className).not.toContain('red')
+    expect(chip.textContent).not.toMatch(/overdue/)
+  })
+
   it('keeps the deadline chip on a running change', async () => {
     vi.mocked(changesApi.list).mockResolvedValue([
       row({ active_deadline: 'quote', required_by_date: '2099-01-01', deadline_state: 'on_track' })] as never)

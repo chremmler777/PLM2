@@ -59,6 +59,20 @@ def is_urgent(change) -> bool:
     return getattr(change, "priority", None) == "critical"
 
 
+#: Customer answers that leave the change waiting on the customer.
+CUSTOMER_UNDECIDED = (None, "pending", "negotiating")
+
+
+def waits_on_customer(change) -> bool:
+    """Christoph 2026-12-11: the offer is out (quoted) and the customer has
+    not decided yet (no answer, or still negotiating): the change is closed
+    from KTX's side and the clock stops. No late, overdue or urgent flag, no
+    escalation, no red deadline while it waits. An answer (accepted,
+    declined) or a step back to quoting runs the normal clock again."""
+    return (getattr(change, "status", None) == "quoted"
+            and getattr(change, "customer_response", None) in CUSTOMER_UNDECIDED)
+
+
 def deadline_of(change) -> tuple[Optional[datetime], Optional[str]]:
     """(date, 'quote' | 'need_by') the work runs against: the quote deadline
     (customer changes only, until the offer went out, as
@@ -218,7 +232,8 @@ OWN_DUE_PREFIXES = ("assessment", "validation_issue_",
 #: not happen: no lead, no lead; RELEASE_V2 off, no digest.
 LEAD_ESCALATED_KINDS = frozenset({"assessment", "costing_input", "sign_off",
                                   "internal_approval", "deviation_decision"})
-DIGEST_KINDS = frozenset({"kickoff", "create_quote", "customer_response"})
+#: Christoph 2026-12-11: the customer's answer is not one (waits_on_customer)
+DIGEST_KINDS = frozenset({"kickoff", "create_quote"})
 
 
 def escalation_of(task: dict, change, leadless: bool = False) -> Optional[str]:
@@ -276,6 +291,8 @@ async def annotate_tasks(session, tasks: list[dict], changes,
         c = by_id.get(t["change_id"])
         if not on or c is None:
             t.setdefault("late", False)
+            if t["kind"] == "customer_response":
+                t.update(overdue=False, late=False, waits_on_customer=True)
             continue
         dl, dl_kind = deadline_of(c)
         t["deadline_date"], t["deadline_kind"] = dl, dl_kind
@@ -299,6 +316,12 @@ async def annotate_tasks(session, tasks: list[dict], changes,
             t["overdue"] = due < now
         t["late"] = is_late(due, now) if isinstance(due, datetime) else False
         t["escalation"] = escalation_of(t, c, c.id in idle)
+        if t["kind"] == "customer_response":
+            # Christoph 2026-12-11: the offer is out, the customer decides:
+            # an info row (the next contact stays its date), never
+            # overdue, late, urgent or escalated
+            t.update(overdue=False, late=False, urgent=False, escalation=None,
+                     waits_on_customer=True)
         if t["kind"] == "hold_resume":
             # Christoph 2026-11-02: late 3 working days after the review
             # date, then the manager of Project Management sees it (digest)

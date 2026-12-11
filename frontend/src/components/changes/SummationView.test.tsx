@@ -237,3 +237,24 @@ describe('SummationView totals come from the backend, counted once', () => {
     expect(screen.getByTestId('summation-position-amount-12').textContent).toBe('957.50 USD');
   });
 });
+
+describe('SummationView deadline flag', () => {
+  beforeEach(async () => {
+    const { changesApi } = await import('../../api/changes');
+    vi.mocked(changesApi.listCostPositions).mockResolvedValue([] as never);
+    vi.mocked(changesApi.getSummation).mockResolvedValue(
+      { ...TOTALS, max_lead_time_days: 10 } as never);
+  });
+  afterEach(cleanup);
+
+  it('flags a passed deadline, not while the customer decides on the sent offer', async () => {
+    const deadline = { date: '2020-01-01', label: 'Release deadline' };
+    quoting({ deadline });
+    expect((await screen.findByTestId('summation-lead-time')).textContent)
+      .toContain(t('summation.pastDeadline'));
+    cleanup();
+    quoting({ deadline: { ...deadline, waiting: true } });
+    expect((await screen.findByTestId('summation-lead-time')).textContent)
+      .not.toContain(t('summation.pastDeadline'));
+  });
+});
