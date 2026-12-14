@@ -166,7 +166,8 @@ async def test_unpinned_pdb_topics_have_their_own_kpi_and_leave_the_control_shar
     assert row["with_name_and_date_pct"] == 100 and row["late"] == 0 and row["stale"] == 0
     assert row["pdb"] == {"available": True, "tools_c": 2, "tools_b": 1, "tools_a": 1,
                           "open_topics": 3, "escalated": 1, "pinned": 1,
-                          "pdb_without_name_and_date": 2}
+                          "pdb_without_name_and_date": 2,
+                          "not_blocking_topics": 0, "placeholder_topics": 0}
     assert ov["totals"]["pdb_without_name_and_date"] == 2 and ov["totals"]["open"] == 2
 
 
@@ -182,7 +183,8 @@ async def test_pdb_down_gives_available_false_and_numbers_still_come(
     assert row["open"] == 2
     assert row["pdb"] == {"available": False, "tools_c": None, "tools_b": None, "tools_a": None,
                           "open_topics": None, "escalated": None, "pinned": 1,
-                          "pdb_without_name_and_date": None}
+                          "pdb_without_name_and_date": None,
+                          "not_blocking_topics": None, "placeholder_topics": None}
 
 
 async def test_unexpected_pdb_error_is_not_a_500(client, pm_auth, pdb_project, pdb, monkeypatch):
@@ -456,3 +458,22 @@ async def test_overview_puts_the_named_projects_on_top(client, pm_auth, lop_proj
     codes = [x["code"] for x in (await client.get("/api/v1/lop/overview", headers=pm_auth)).json()["projects"]]
     assert codes[:2] == ["0002", "lop1"]          # the named ones, by number
     assert codes.index("0001") == 2               # then the others
+
+
+async def test_only_blocking_topics_count_as_open(client, pm_auth, pdb_project, pdb):
+    """Christoph 2026-12-14: template placeholders and topics committed to a
+    date are not open points; the counts and the red escalated number hold
+    blocking topics only. Works with PDB's new flags and without them."""
+    pdb.topics = [
+        _topic(1, escalated=True),                                   # old PDB: blocking
+        _topic(2, escalated=True, committed_until="2027-01-10"),     # old PDB: committed
+        _topic(3, handover_impact="committed"),                      # old PDB: committed
+        _topic(4, placeholder=True, blocking=False, escalated=True),  # new PDB: template
+        _topic(5, placeholder=False, blocking=True),                 # new PDB: blocking
+        _topic(6, placeholder=False, blocking=False),                # new PDB: not blocking
+    ]
+    await _task(client, pm_auth, pdb_project)
+    row = _row(await _overview(client, pm_auth), pdb_project)
+    assert row["pdb"]["open_topics"] == 2 and row["pdb"]["escalated"] == 1
+    assert row["pdb"]["not_blocking_topics"] == 3 and row["pdb"]["placeholder_topics"] == 1
+    assert row["pdb"]["pdb_without_name_and_date"] == 2

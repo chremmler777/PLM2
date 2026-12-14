@@ -47,6 +47,9 @@ class LopLine(Base):
     due_is_default: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="0")
     next_check_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Blocks the next status step (Christoph 2026-12-14). PM/admin sets it;
+    # a pinned PDB topic shows PDB's own flag while PDB answers.
+    blocking: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     status: Mapped[str] = mapped_column(String(15), default="new", server_default="new")
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

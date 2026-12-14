@@ -116,6 +116,7 @@ export function lineKey(line: LopLine): string {
 const LIVE_FIELDS = [
   'text', 'tool_number', 'age_days', 'escalation_level', 'escalated', 'committed_until',
   'last_log_at', 'handover_impact', 'pdb_department', 'pdb_live',
+  'blocking', 'placeholder', 'pdb_handover_impact',
 ] as const
 
 /**
@@ -166,4 +167,36 @@ export function pdbTopicUrl(line: Pick<LopLine, 'kind' | 'ref_key' | 'tool_numbe
   if (line.kind !== 'pdb_topic' || !line.ref_key) return null
   if (!line.tool_number) return '/pdb/tasks'
   return `${pdbToolUrl(line.tool_number)}?topic=${encodeURIComponent(line.ref_key)}`
+}
+
+// ---- blocking / not blocking / template placeholders (Christoph 2026-12-14) ----
+export type BlockingKind = 'blocking' | 'not_blocking' | 'placeholder'
+
+/** Which part of the LOP a line or PDB topic sits in. A placeholder (a PDB
+ *  template line nobody filled) is never blocking; older servers send no
+ *  flag: a LOP line then counts as not blocking. */
+export function blockingKind(line: Pick<LopLine, 'blocking' | 'placeholder'>): BlockingKind {
+  if (line.placeholder) return 'placeholder'
+  return line.blocking ? 'blocking' : 'not_blocking'
+}
+
+export const BLOCKING_LABEL: Record<BlockingKind, string> = {
+  blocking: 'Blocking',
+  not_blocking: 'Not blocking',
+  placeholder: 'Placeholders (template, not filled)',
+}
+
+/** Split lines into blocking / not blocking / placeholders, keeping their order. */
+export function splitBlocking<T extends Pick<LopLine, 'blocking' | 'placeholder'>>(lines: T[]): Record<BlockingKind, T[]> {
+  const out: Record<BlockingKind, T[]> = { blocking: [], not_blocking: [], placeholder: [] }
+  for (const l of lines) out[blockingKind(l)].push(l)
+  return out
+}
+
+/** Why a PDB topic is not blocking, in words ("committed to Jan 10"), or null. */
+export function notBlockingReason(line: Pick<LopLine, 'kind' | 'committed_until' | 'pdb_handover_impact' | 'blocking' | 'placeholder'>): string | null {
+  if (line.kind !== 'pdb_topic' || line.blocking || line.placeholder) return null
+  if (line.committed_until) return `committed to ${shortDay(line.committed_until)}`
+  if (line.pdb_handover_impact === 'committed') return 'committed to a date'
+  return null
 }

@@ -122,7 +122,7 @@ describe('PdbStatusBox', () => {
     const more = [pdbTopic(), pdbTopic({ ref_key: '777', text: 'Hidden topic', escalated: false })]
     const spy = vi.spyOn(lopApi, 'pdb').mockResolvedValue(pdbResponse({ topics: more }))
     wrap(<PdbStatusBox projectId={34} pdb={pdbResponse({ hidden: 1 })} />)
-    expect(screen.getByTestId('pdb-step-topics').textContent).toMatch(/^2/)
+    expect(screen.getByTestId('pdb-step-topics').textContent).toMatch(/^1blocking topic.*\+ 1 not blocking/)
     fireEvent.click(screen.getByTestId('pdb-step-topics'))
     expect(await screen.findByText('Hidden topic')).toBeDefined()
     expect(spy).toHaveBeenCalledWith(34, true)
@@ -135,7 +135,7 @@ describe('PdbStatusBox', () => {
     expect(within(box).getByTestId('pdb-step-tools').textContent).toContain('2')
     expect(within(box).getByTestId('pdb-step-sampling').textContent).toMatch(/1.*Sampling/)
     expect(within(box).getByTestId('pdb-step-qualifying').textContent).toMatch(/1.*Qualifying/)
-    expect(within(box).getByTestId('pdb-step-topics').textContent).toMatch(/2.*open topics.*1 escalated/)
+    expect(within(box).getByTestId('pdb-step-topics').textContent).toMatch(/^2blocking topics · 1 escalated/)
     const rows = within(box).getAllByTestId('pdb-tool-row')
     expect(rows).toHaveLength(2)
     expect(rows[0].textContent).toContain('227701')
@@ -165,7 +165,7 @@ describe('PdbStatusBox', () => {
     const box = screen.getByTestId('pdb-status-box')
     expect(box.textContent).toContain('The PDB status could not be read')
     expect(box.textContent).toContain('timeout')
-    expect(within(box).getByTestId('pdb-step-topics').textContent).toMatch(/1.*open topic/)
+    expect(within(box).getByTestId('pdb-step-topics').textContent).toMatch(/^1blocking topic/)
   })
 
   it('the PM flags a tool without a sampling date: a request goes to PDB', async () => {

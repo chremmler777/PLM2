@@ -1,14 +1,18 @@
 /**
- * The LOP table: lines in groups (GROUP_ORDER), one inline editor open at a
- * time. The PDB topics group opens small: one line with the number of open
- * topics and how many are escalated, and a Show button. A PDB that cannot be
- * reached is said even while the group is small, so a missing PDB never looks
- * like "no topics". Opened, it lists the topics and "+ N more" when the server
- * left topics out.
+ * The LOP table: open lines split into Blocking and Not blocking (Christoph
+ * 2026-12-14: blocking = holds the next status step), each in its groups
+ * (GROUP_ORDER), one inline editor open at a time. The PDB topics group opens
+ * small: one line with the number of blocking topics (only those are counted,
+ * the red number is the escalated blocking ones), what is not blocking and
+ * how many template placeholders there are, and a Show button. Opened, it
+ * lists Blocking, Not blocking (with "+ N more" when the server left topics
+ * out) and the placeholders, which stay folded until asked for. A PDB that
+ * cannot be reached is said even while the group is small, so a missing PDB
+ * never looks like "no topics".
  */
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import type { TeamRow } from '../../api/lop'
-import { GROUP_LABEL, groupLines, lineKey } from '../../lib/lop'
+import { BLOCKING_LABEL, GROUP_LABEL, groupLines, lineKey, splitBlocking } from '../../lib/lop'
 import type { LopGroup, LopLine, PdbResponse } from '../../types/lop'
 import LopLineEditor from './LopLineEditor'
 import LopLineRow, { type RowContext } from './LopLineRow'
@@ -43,6 +47,8 @@ function pdbMessage(p: PdbGroupState): string | null {
   return null
 }
 
+const toggleCls = 'ml-2 rounded border border-slate-600 px-2 py-0.5 text-[11px] font-normal text-slate-200 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400'
+
 export default function LopTable({ lines, ctx, team, people, teamError = null, canComment, pdb }: {
   lines: LopLine[]
   ctx: RowContext
@@ -54,36 +60,86 @@ export default function LopTable({ lines, ctx, team, people, teamError = null, c
 }) {
   const [open, setOpen] = useState<number | null>(null)
   const [pdbOpen, setPdbOpen] = useState(readPdbOpen)
+  const [placeholdersOpen, setPlaceholdersOpen] = useState(false)
   const togglePdb = () => setPdbOpen((v) => {
     try { window.localStorage.setItem(PDB_OPEN_KEY, v ? '0' : '1') } catch { /* private mode: not remembered */ }
     return !v
   })
-  const groups = groupLines(lines)
   const columns = ctx.meeting ? 11 : 10
-  const pdbGroup = groups.find((g) => g.group === 'pdb')
-  const hidden = pdb.data?.available ? pdb.data.hidden ?? 0 : 0
-  const message = pdb.show ? pdbMessage(pdb) : null
-  // the PDB group is shown even when empty, so a missing PDB never looks like "no topics"
-  const showPdbHeader = pdb.show && !pdbGroup
 
-  const escalated = pdbGroup ? pdbGroup.lines.filter((l) => l.escalated).length : 0
-  const header = (g: LopGroup, n: number, extra?: string) => (
+  const pdbRows = lines.filter((l) => l.group === 'pdb')
+  const closedRows = lines.filter((l) => l.group === 'closed')
+  const openRows = lines.filter((l) => l.group !== 'pdb' && l.group !== 'closed')
+  // a pinned template placeholder is not blocking either
+  const split = splitBlocking(openRows)
+  const lopParts: { key: 'blocking' | 'not_blocking'; rows: LopLine[] }[] = [
+    { key: 'blocking', rows: split.blocking },
+    { key: 'not_blocking', rows: [...split.not_blocking, ...split.placeholder] },
+  ]
+
+  const pdbSplit = splitBlocking(groupLines(pdbRows).flatMap((g) => g.lines))
+  const hidden = pdb.data?.available ? pdb.data.hidden ?? 0 : 0
+  const counts = pdb.data?.available ? pdb.data.counts ?? null : null
+  // placeholders that are not pinned: the server keeps them out of the default list
+  const pinnedPlaceholders = lines.filter((l) => l.kind === 'pdb_topic' && l.pinned && l.placeholder && l.group !== 'closed').length
+  const placeholderTotal = Math.max(pdbSplit.placeholder.length, (counts?.placeholder ?? 0) - pinnedPlaceholders)
+  const placeholdersMissing = placeholderTotal > pdbSplit.placeholder.length
+  const notBlockingTotal = pdbSplit.not_blocking.length + hidden
+  const blockingTotal = pdbSplit.blocking.length
+  const escalated = pdbSplit.blocking.filter((l) => l.escalated).length
+  const message = pdb.show ? pdbMessage(pdb) : null
+  const pdbAny = blockingTotal + notBlockingTotal + placeholderTotal
+  const showPdb = pdb.show || pdbRows.length > 0
+
+  const openPlaceholders = () => {
+    setPlaceholdersOpen((v) => !v)
+    if (!placeholdersOpen && placeholdersMissing) pdb.onShowAll()
+  }
+
+  const renderRows = (rows: LopLine[]) => rows.map((line) => (
+    <Fragment key={lineKey(line)}>
+      <LopLineRow line={line} ctx={ctx} expanded={open != null && open === line.id}
+        onToggle={() => setOpen((o) => (o === line.id ? null : line.id))} />
+      {open != null && open === line.id && (
+        <tr>
+          <td />
+          <td colSpan={columns - 1} className="pb-2 pr-1">
+            <LopLineEditor line={line} projectId={ctx.projectId} team={team} people={people} teamError={teamError} canComment={canComment(line)} />
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  ))
+
+  const groupHeader = (g: LopGroup, n: number) => (
     <tr className="border-t border-slate-600">
       <td colSpan={columns} className={`pb-1 pt-3 text-xs font-semibold ${GROUP_TONE[g] ?? 'text-slate-200'}`}>
         {GROUP_LABEL[g]} ({n})
-        {g === 'pdb' && escalated > 0 && <span data-testid="lop-pdb-escalated" className="ml-2 font-normal text-red-300">{escalated} escalated</span>}
-        {g === 'pdb' && <span className="ml-2 font-normal text-slate-400">live from PDB{pdbOpen ? ' · escalated first, then oldest' : ''}</span>}
-        {g === 'pdb' && n > 0 && (
-          <button type="button" onClick={togglePdb} aria-expanded={pdbOpen} data-testid="lop-pdb-toggle"
-            className="ml-2 rounded border border-slate-600 px-2 py-0.5 text-[11px] font-normal text-slate-200 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-            {pdbOpen ? 'Hide topics' : 'Show topics'}
-          </button>
-        )}
-        {extra && <span className="ml-2 font-normal text-slate-400">{extra}</span>}
       </td>
     </tr>
   )
 
+  const partHeader = (key: 'blocking' | 'not_blocking', n: number, testId: string) => (
+    <tr className="border-t-2 border-slate-500" data-testid={testId}>
+      <td colSpan={columns} className={`pb-0.5 pt-4 text-[13px] font-semibold uppercase tracking-wide ${key === 'blocking' ? 'text-red-200' : 'text-slate-300'}`}>
+        {BLOCKING_LABEL[key]} ({n})
+        <span className="ml-2 text-[11px] font-normal normal-case tracking-normal text-slate-400">
+          {key === 'blocking' ? 'holds the next status step' : 'committed to a date, or set as not blocking by the PM'}
+        </span>
+      </td>
+    </tr>
+  )
+
+  const subHeader = (label: string, n: number, testId: string, extra?: ReactNode) => (
+    <tr data-testid={testId}>
+      <td />
+      <td colSpan={columns - 1} className="pb-0.5 pt-2 text-[11px] font-semibold text-slate-300">
+        {label} ({n}){extra}
+      </td>
+    </tr>
+  )
+
+  const hasOpen = openRows.length > 0
   return (
     <table className="w-full border-collapse text-xs" data-testid="lop-table">
       <thead>
@@ -101,54 +157,97 @@ export default function LopTable({ lines, ctx, team, people, teamError = null, c
           <th className="py-1 font-medium"><span className="sr-only">Actions</span></th>
         </tr>
       </thead>
-      {groups.map(({ group, lines: rows }) => (
-        <tbody key={group} data-testid={group === 'pdb' ? 'lop-pdb-group' : `lop-group-${group}`}>
-          {header(group, group === 'pdb' ? rows.length + hidden : rows.length)}
-          {(group === 'pdb' && !pdbOpen ? [] : rows).map((line) => (
-            <Fragment key={lineKey(line)}>
-              <LopLineRow line={line} ctx={ctx} expanded={open != null && open === line.id}
-                onToggle={() => setOpen((o) => (o === line.id ? null : line.id))} />
-              {open != null && open === line.id && (
-                <tr>
+      {hasOpen && lopParts.map(({ key, rows }) => (
+        <Fragment key={key}>
+          <tbody data-testid={`lop-part-${key}`}>
+            {partHeader(key, rows.length, `lop-part-header-${key}`)}
+            {rows.length === 0 && (
+              <tr><td /><td colSpan={columns - 1} className="py-1.5 text-slate-500">
+                {key === 'blocking' ? 'Nothing blocking.' : 'None.'}
+              </td></tr>
+            )}
+          </tbody>
+          {groupLines(rows).map(({ group, lines: gRows }) => (
+            <tbody key={`${key}-${group}`} data-testid={`lop-group-${group}`}>
+              {groupHeader(group, gRows.length)}
+              {renderRows(gRows)}
+            </tbody>
+          ))}
+        </Fragment>
+      ))}
+      {showPdb && (
+        <tbody data-testid="lop-pdb-group">
+          <tr className="border-t border-slate-600">
+            <td colSpan={columns} className="pb-1 pt-3 text-xs font-semibold text-slate-200">
+              {GROUP_LABEL.pdb}: {blockingTotal} blocking
+              {escalated > 0 && <span data-testid="lop-pdb-escalated" className="ml-2 font-normal text-red-300">{escalated} escalated</span>}
+              {(notBlockingTotal > 0 || placeholderTotal > 0) && (
+                <span data-testid="lop-pdb-not-counted" className="ml-2 font-normal text-slate-400">
+                  · {notBlockingTotal} not blocking · {placeholderTotal} {placeholderTotal === 1 ? 'placeholder' : 'placeholders'}
+                </span>
+              )}
+              <span className="ml-2 font-normal text-slate-400">live from PDB{pdbOpen ? ' · escalated first, then oldest' : ''}</span>
+              {pdbAny > 0 && (
+                <button type="button" onClick={togglePdb} aria-expanded={pdbOpen} data-testid="lop-pdb-toggle" className={toggleCls}>
+                  {pdbOpen ? 'Hide topics' : 'Show topics'}
+                </button>
+              )}
+            </td>
+          </tr>
+          {pdbOpen && pdbAny > 0 && (
+            <>
+              {subHeader(BLOCKING_LABEL.blocking, blockingTotal, 'lop-pdb-sub-blocking')}
+              {renderRows(pdbSplit.blocking)}
+              {subHeader(BLOCKING_LABEL.not_blocking, notBlockingTotal, 'lop-pdb-sub-not_blocking')}
+              {renderRows(pdbSplit.not_blocking)}
+              {hidden > 0 && (
+                <tr className="border-t border-slate-700/60">
                   <td />
-                  <td colSpan={columns - 1} className="pb-2 pr-1">
-                    <LopLineEditor line={line} projectId={ctx.projectId} team={team} people={people} teamError={teamError} canComment={canComment(line)} />
+                  <td colSpan={columns - 1} className="py-1.5 text-slate-400">
+                    + {hidden} more
+                    <button type="button" onClick={pdb.onShowAll}
+                      className="ml-2 rounded border border-slate-600 px-2 py-0.5 text-[11px] text-slate-200 hover:border-slate-400">
+                      show all
+                    </button>
                   </td>
                 </tr>
               )}
-            </Fragment>
-          ))}
-          {group === 'pdb' && pdbOpen && hidden > 0 && (
-            <tr className="border-t border-slate-700/60">
+              {placeholderTotal > 0 && subHeader(BLOCKING_LABEL.placeholder, placeholderTotal, 'lop-pdb-sub-placeholder', (
+                <>
+                  <span className="ml-2 font-normal text-slate-400">never counted as open</span>
+                  <button type="button" onClick={openPlaceholders} aria-expanded={placeholdersOpen}
+                    data-testid="lop-pdb-placeholders-toggle" className={toggleCls}>
+                    {placeholdersOpen ? 'Hide' : 'Show'}
+                  </button>
+                </>
+              ))}
+              {placeholdersOpen && renderRows(pdbSplit.placeholder)}
+              {placeholdersOpen && placeholdersMissing && pdb.loading && (
+                <tr><td /><td colSpan={columns - 1} className="py-1.5 text-slate-400">Reading PDB…</td></tr>
+              )}
+            </>
+          )}
+          {message ? (
+            <tr><td /><td colSpan={columns - 1} className={`py-1.5 ${pdb.loading ? 'text-slate-400' : 'text-amber-300'}`}>{message}</td></tr>
+          ) : pdb.show && pdbAny === 0 && (
+            <tr>
               <td />
               <td colSpan={columns - 1} className="py-1.5 text-slate-400">
-                + {hidden} more
-                <button type="button" onClick={pdb.onShowAll}
-                  className="ml-2 rounded border border-slate-600 px-2 py-0.5 text-[11px] text-slate-200 hover:border-slate-400">
-                  show all
-                </button>
+                {(pdb.data?.topics?.length ?? 0) > 0
+                  ? 'No unpinned PDB topics: every open topic is pinned and listed above.'
+                  : 'No open PDB topics on this project’s tools.'}
               </td>
             </tr>
           )}
-          {group === 'pdb' && message && (
-            <tr><td /><td colSpan={columns - 1} className={`py-1.5 ${pdb.loading ? 'text-slate-400' : 'text-amber-300'}`}>{message}</td></tr>
-          )}
-        </tbody>
-      ))}
-      {showPdbHeader && (
-        <tbody data-testid="lop-pdb-group">
-          {header('pdb', 0)}
-          <tr>
-            <td />
-            <td colSpan={columns - 1} className={`py-1.5 ${message && !pdb.loading ? 'text-amber-300' : 'text-slate-400'}`}>
-              {message ?? ((pdb.data?.topics?.length ?? 0) > 0
-                ? 'No unpinned PDB topics: every open topic is pinned and listed above.'
-                : 'No open PDB topics on this project’s tools.')}
-            </td>
-          </tr>
         </tbody>
       )}
-      {groups.length === 0 && !showPdbHeader && (
+      {closedRows.length > 0 && (
+        <tbody data-testid="lop-group-closed">
+          {groupHeader('closed', closedRows.length)}
+          {renderRows(closedRows)}
+        </tbody>
+      )}
+      {lines.length === 0 && !showPdb && (
         <tbody><tr><td colSpan={columns} className="py-4 text-center text-slate-400">No lines in this view.</td></tr></tbody>
       )}
     </table>

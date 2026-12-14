@@ -29,6 +29,7 @@ import ReportsPage from './pages/ReportsPage';
 import EcrKpiBoardPage from './pages/EcrKpiBoardPage';
 import LopOverviewPage from './pages/LopOverviewPage';
 import ProjectLopPage from './pages/ProjectLopPage';
+import ProjectToolStatusPage from './pages/ProjectToolStatusPage';
 import PnlPage from './pages/PnlPage';
 import CostSheetPage from './pages/CostSheetPage';
 import ProcessMapPage from './pages/ProcessMapPage';
@@ -99,6 +100,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <ProjectLopPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* The project's tool status (Werkzeugstatus, German by default) for readers outside engineering. */}
+      <Route
+        path="/projects/:projectId/lop/tool-status"
+        element={
+          <ProtectedRoute>
+            <ProjectToolStatusPage />
           </ProtectedRoute>
         }
       />

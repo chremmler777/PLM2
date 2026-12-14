@@ -13,8 +13,8 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Flag } from 'lucide-react'
 import { lopApi, lopKeys } from '../../api/lop'
 import Dialog from '../common/Dialog'
-import { PDB_SCHEDULE_URL, escalationLabel, pdbToolUrl, pdbTopicUrl, shortDay } from '../../lib/lop'
-import type { LopLine, PdbResponse, PdbTool } from '../../types/lop'
+import { BLOCKING_LABEL, PDB_SCHEDULE_URL, escalationLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, shortDay, splitBlocking } from '../../lib/lop'
+import type { LopLine, PdbResponse, PdbTool, PdbTopicCounts } from '../../types/lop'
 import RequestSamplingDialog from './RequestSamplingDialog'
 
 const OPEN_KEY = 'plm2.lop.pdbBoxOpen'
@@ -113,6 +113,49 @@ function NextSampling({ tool, onRequest }: { tool: PdbTool; onRequest?: () => vo
   )
 }
 
+function TopicRow({ t, withTool }: { t: LopLine; withTool: boolean }) {
+  const [issue, ...rest] = (t.text ?? t.title ?? '').split('\n')
+  const level = escalationLabel(t.escalation_level)
+  const why = notBlockingReason(t)
+  return (
+    <tr data-testid="pdb-topic-row" className="border-t border-slate-700/60 align-top text-slate-200">
+      {withTool && <td className="py-1.5 pr-3 font-medium tabular-nums">{t.tool_number}</td>}
+      <td className="py-1.5 pr-3">
+        {issue}
+        {rest.length > 0 && <div className="text-xs text-slate-400">{rest.join(' ')}</div>}
+        {t.pdb_handover_impact === 'fundamental' && <span className="mr-1.5 text-xs text-amber-300">blocks handover</span>}
+        {why && <span className="mr-1.5 text-xs text-slate-400">{why}</span>}
+      </td>
+      <td className="py-1.5 pr-3 text-xs text-slate-300">{t.pdb_department ?? t.department_name ?? '-'}</td>
+      <td className="py-1.5 pr-3 text-right text-xs tabular-nums whitespace-nowrap">
+        {t.age_days != null ? `${t.age_days} d` : ''}
+        {level && t.blocking && <span className={`ml-1.5 rounded px-1.5 text-[11px] ${t.escalated ? 'bg-red-900/50 text-red-200' : 'bg-amber-900/50 text-amber-200'}`}>{level}</span>}
+      </td>
+      <td className="py-1.5 text-xs">
+        {t.pinned
+          ? <span className="text-slate-200">{t.responsible_name ?? 'no name'}{t.due_date ? ` · ${shortDay(t.due_date)}` : ''}</span>
+          : <span className="text-slate-500">not pinned</span>}
+      </td>
+      <td className="py-1.5 pl-3 text-right text-xs whitespace-nowrap">
+        {pdbTopicUrl(t) && (
+          <a data-testid="pdb-jump" href={pdbTopicUrl(t) as string} target="_blank" rel="noreferrer"
+            className={`text-violet-300 hover:text-violet-200 ${linkCls}`}>Open in PDB ↗</a>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+/** Blocking / not blocking / placeholder counts: the server's, else counted from the topics at hand. */
+function topicCounts(pdb: PdbResponse): PdbTopicCounts {
+  if (pdb.counts) return pdb.counts
+  const p = splitBlocking(pdb.topics)
+  return {
+    blocking: p.blocking.length, not_blocking: p.not_blocking.length + (pdb.hidden ?? 0),
+    placeholder: p.placeholder.length, escalated_blocking: p.blocking.filter((t) => t.escalated).length,
+  }
+}
+
 type TopicSort = 'urgency' | 'age' | 'department' | 'tool'
 
 /** What is open in PDB, for a quick look: escalated first, then oldest. For
@@ -121,7 +164,10 @@ type TopicSort = 'urgency' | 'age' | 'department' | 'tool'
 function TopicsDialog({ projectId, pdb, tool, onClose }: {
   projectId?: number; pdb: PdbResponse; tool: string | null; onClose: () => void
 }) {
-  const needAll = (pdb.hidden ?? 0) > 0 && projectId != null
+  const [showPlaceholders, setShowPlaceholders] = useState(false)
+  // one tool, or the placeholders asked for: read every topic (the default list leaves placeholders out)
+  const needAll = ((pdb.hidden ?? 0) > 0 || ((tool != null || showPlaceholders) && (pdb.counts?.placeholder ?? 0) > 0))
+    && projectId != null
   const all = useQuery({
     queryKey: lopKeys.pdb(projectId ?? 0, true),
     queryFn: () => lopApi.pdb(projectId as number, true),
@@ -143,6 +189,9 @@ function TopicsDialog({ projectId, pdb, tool, onClose }: {
     }
     return [...kept].sort(by[sort])
   }, [ofTool, dept, sort])
+  const parts = splitBlocking(rows)
+  // the default list leaves unpinned placeholders out: their number comes from the counts
+  const placeholderCount = tool == null && !dept && !needAll ? (pdb.counts?.placeholder ?? 0) : 0
   return (
     <Dialog open onClose={onClose} size="xl" data-testid="pdb-topics-dialog"
       title={tool ? `Open PDB topics · tool ${tool}` : 'Open PDB topics'}
@@ -168,11 +217,11 @@ function TopicsDialog({ projectId, pdb, tool, onClose }: {
           <span className="text-slate-400">{rows.length} of {ofTool.length}</span>
         </div>
       )}
-      {needAll && all.isLoading ? (
+      {needAll && all.isLoading && !all.data ? (
         <p className="py-2 text-sm text-slate-400">Reading PDB…</p>
       ) : needAll && all.isError ? (
         <p role="alert" className="py-2 text-sm text-amber-300">The topics could not be read from PDB.</p>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && placeholderCount === 0 ? (
         <p className="py-2 text-sm text-slate-400">No open topics.</p>
       ) : (
         <table className="w-full text-sm">
@@ -186,50 +235,47 @@ function TopicsDialog({ projectId, pdb, tool, onClose }: {
               <th className="py-1.5 font-medium"><span className="sr-only">Open in PDB</span></th>
             </tr>
           </thead>
-          <tbody>
-            {rows.map((t) => {
-              const [issue, ...rest] = (t.text ?? t.title ?? '').split('\n')
-              const level = escalationLabel(t.escalation_level)
-              return (
-                <tr key={t.ref_key ?? t.id} data-testid="pdb-topic-row" className="border-t border-slate-700/60 align-top text-slate-200">
-                  {tool == null && <td className="py-1.5 pr-3 font-medium tabular-nums">{t.tool_number}</td>}
-                  <td className="py-1.5 pr-3">
-                    {issue}
-                    {rest.length > 0 && <div className="text-xs text-slate-400">{rest.join(' ')}</div>}
-                    {t.handover_impact && <span className="mr-1.5 text-xs text-amber-300">blocks handover</span>}
-                  </td>
-                  <td className="py-1.5 pr-3 text-xs text-slate-300">{t.pdb_department ?? t.department_name ?? '-'}</td>
-                  <td className="py-1.5 pr-3 text-right text-xs tabular-nums whitespace-nowrap">
-                    {t.age_days != null ? `${t.age_days} d` : ''}
-                    {level && <span className={`ml-1.5 rounded px-1.5 text-[11px] ${t.escalated ? 'bg-red-900/50 text-red-200' : 'bg-amber-900/50 text-amber-200'}`}>{level}</span>}
-                  </td>
-                  <td className="py-1.5 text-xs">
-                    {t.pinned
-                      ? <span className="text-slate-200">{t.responsible_name ?? 'no name'}{t.due_date ? ` · ${shortDay(t.due_date)}` : ''}</span>
-                      : <span className="text-slate-500">not pinned</span>}
-                  </td>
-                  <td className="py-1.5 pl-3 text-right text-xs whitespace-nowrap">
-                    {pdbTopicUrl(t) && (
-                      <a data-testid="pdb-jump" href={pdbTopicUrl(t) as string} target="_blank" rel="noreferrer"
-                        className={`text-violet-300 hover:text-violet-200 ${linkCls}`}>Open in PDB ↗</a>
+          {(['blocking', 'not_blocking', 'placeholder'] as const).map((part) => {
+            const list = parts[part]
+            const n = part === 'placeholder' ? Math.max(list.length, placeholderCount) : list.length
+            if (part !== 'blocking' && n === 0) return null
+            const folded = part === 'placeholder' && !showPlaceholders
+            return (
+              <tbody key={part} data-testid={`pdb-topics-part-${part}`}>
+                <tr>
+                  <td colSpan={tool == null ? 6 : 5} className={`pb-1 pt-3 text-xs font-semibold ${part === 'blocking' ? 'text-red-200' : 'text-slate-300'}`}>
+                    {BLOCKING_LABEL[part]} ({n})
+                    {part === 'placeholder' && (
+                      <button type="button" data-testid="pdb-topics-placeholders-toggle" aria-expanded={!folded}
+                        onClick={() => setShowPlaceholders((v) => !v)}
+                        className="ml-2 rounded border border-slate-600 px-2 py-0.5 text-[11px] font-normal text-slate-200 hover:border-slate-400">
+                        {folded ? 'Show' : 'Hide'}
+                      </button>
                     )}
+                    {part === 'placeholder' && <span className="ml-2 font-normal text-slate-400">template lines nobody filled, never counted as open</span>}
                   </td>
                 </tr>
-              )
-            })}
-          </tbody>
+                {part === 'blocking' && n === 0 && (
+                  <tr><td colSpan={tool == null ? 6 : 5} className="py-1 text-xs text-slate-500">Nothing blocking.</td></tr>
+                )}
+                {!folded && list.map((t) => <TopicRow key={t.ref_key ?? t.id} t={t} withTool={tool == null} />)}
+              </tbody>
+            )
+          })}
         </table>
       )}
     </Dialog>
   )
 }
 
+/** Per tool: its blocking topics only (the server always sends every blocking topic). */
 function toolRows(tools: PdbTool[], topics: LopLine[]) {
   return tools.map((t) => {
-    const mine = topics.filter((x) => x.tool_number === t.tool_number)
+    const mine = topics.filter((x) => x.tool_number === t.tool_number && x.blocking && !x.placeholder)
     const ages = mine.map((x) => x.age_days).filter((a): a is number => a != null)
     return {
       tool: t,
+      blocking: mine.length,
       escalated: mine.filter((x) => x.escalated).length,
       oldest: ages.length ? Math.max(...ages) : null,
     }
@@ -262,16 +308,18 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
     if (!pdb.available) {
       return <Note tone="warn">PDB cannot be reached{pdb.reason ? `: ${pdb.reason}` : ''}. Tool status and PDB topics are missing here.</Note>
     }
-    const total = pdb.topics.length + (pdb.hidden ?? 0)
-    const escalated = pdb.topics.filter((t) => t.escalated).length
+    const c = topicCounts(pdb)
+    const total = c.blocking + c.not_blocking + c.placeholder
+    const escalated = c.escalated_blocking
     const topicsStep = (
       <Step
         testId="pdb-step-topics"
-        n={total}
+        n={c.blocking}
         tone={escalated > 0 ? 'warn' : 'plain'}
-        label={`${total === 1 ? 'open topic' : 'open topics'}${escalated ? ` · ${escalated} escalated` : ''}`}
+        label={`blocking ${c.blocking === 1 ? 'topic' : 'topics'}${escalated ? ` · ${escalated} escalated` : ''}`
+          + (c.not_blocking + c.placeholder > 0 ? ` (+ ${c.not_blocking} not blocking, ${c.placeholder} placeholders)` : '')}
         onClick={total > 0 ? () => setTopicsOf(null) : undefined}
-        title="Show what is open"
+        title="Show what is open: blocking, not blocking and template placeholders"
       />
     )
     const status = pdb.status
@@ -319,12 +367,12 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
               <th className="py-1 pr-3 font-medium">Process</th>
               <th className="py-1 pr-3 font-medium">Tool status</th>
               <th className="py-1 pr-3 font-medium">Next sampling</th>
-              <th className="py-1 pr-3 font-medium">Open topics</th>
+              <th className="py-1 pr-3 font-medium" title="Open PDB topics that hold the next status step (no placeholders, nothing committed to a date)">Blocking topics</th>
               <th className="py-1 font-medium">Oldest</th>
             </tr>
           </thead>
           <tbody>
-            {toolRows(shown, pdb.topics).map(({ tool, escalated: esc, oldest }) => (
+            {toolRows(shown, pdb.topics).map(({ tool, blocking, escalated: esc, oldest }) => (
               <tr key={tool.tool_number} data-testid="pdb-tool-row" className="border-t border-slate-700/60 text-slate-200">
                 <td className="py-1 pr-3 font-medium tabular-nums whitespace-nowrap">
                   {needsSampling(tool) && (
@@ -346,7 +394,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                     <button type="button" data-testid="pdb-tool-topics" title="Show what is open on this tool"
                       onClick={() => setTopicsOf(tool.tool_number)}
                       className="rounded px-1 text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
-                      {tool.open_topics}
+                      {blocking}
                     </button>
                   ) : 0}
                   {esc > 0 && <span className="ml-1.5 rounded bg-red-900/50 px-1.5 text-[11px] text-red-200">{esc} escalated</span>}

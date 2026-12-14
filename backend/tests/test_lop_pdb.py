@@ -134,7 +134,8 @@ async def test_escalated_topics_first_then_oldest(client, pm_auth, pdb_project, 
 
 async def test_default_view_limits_to_ten_oldest_and_all_shows_everything(
         client, pm_auth, pdb_project, pdb):
-    pdb.topics = [topic(i, age=i) for i in range(1, 16)]
+    # not blocking (committed to a date): only those are cut to the ten oldest
+    pdb.topics = [topic(i, age=i, committed_until="2027-01-15") for i in range(1, 16)]
     pdb.topics[0]["escalated"] = True                      # id 1, youngest, escalated
     b = await _get(client, pm_auth, pdb_project.id)
     keys = [t["ref_key"] for t in b["topics"]]

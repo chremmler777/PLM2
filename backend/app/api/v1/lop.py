@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_current_user
 from app.models import User, get_db
-from app.services import lop_export, lop_files, lop_kpi, lop_sources, pdb_client
+from app.services import lop_export, lop_files, lop_kpi, lop_sources, lop_tool_status, pdb_client
 from app.services.lop_meetings import LopMeetings
-from app.services.lop_service import LopError, LopService, _today
+from app.services.lop_service import LopError, LopService, _today, pdb_topic_flags
 from app.services.worksheet_export import XLSX_MEDIA_TYPE
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,8 @@ class LineCreate(BaseModel):
     additional_owner_ids: Optional[list[int]] = None
     #: Tools, gauges and assembly equipment of the project in PLM the task is about.
     equipment_ids: Optional[list[int]] = None
+    #: Blocks the next status step; a new line is not blocking.
+    blocking: bool = False
 
 
 class LinePatch(BaseModel):
@@ -50,6 +52,8 @@ class LinePatch(BaseModel):
     due_date: Optional[date] = None
     next_check_date: Optional[date] = None
     status: Optional[Literal["new", "open", "in_work", "done_check", "closed"]] = None
+    #: Blocking yes/no (PM or admin; not on PDB topics, PDB decides those).
+    blocking: Optional[bool] = None
     reason: Optional[str] = None
 
 
@@ -381,9 +385,12 @@ PDB_UNPINNED_SHOWN = 10
 @router.get("/projects/{project_id}/pdb")
 async def project_pdb(project_id: int, all: bool = Query(False),
                       user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """The project's live PDB status and open topics. Default: escalated and
-    pinned topics plus the 10 oldest of the rest (`hidden` counts the others);
-    `all=true` returns every topic. PDB being down is `available: false`."""
+    """The project's live PDB status and open topics. Default: escalated,
+    blocking and pinned topics plus the 10 oldest of the rest that are not
+    template placeholders (`hidden` counts the others, placeholders are only
+    counted in `counts`); `all=true` returns every topic. `counts` holds
+    blocking / not_blocking / placeholder / escalated_blocking over every
+    open topic. PDB being down is `available: false`."""
     try:
         project = await LopService.get_project(db, project_id, user)
     except LopError as e:
@@ -392,7 +399,8 @@ async def project_pdb(project_id: int, all: bool = Query(False),
     try:
         topics = await pdb_client.project_topics(project.code)
     except pdb_client.PdbUnavailable as e:
-        return {"available": False, "reason": str(e), "status": None, "topics": [], "hidden": 0}
+        return {"available": False, "reason": str(e), "status": None, "topics": [], "hidden": 0,
+                "counts": None}
     status, status_reason = None, None
     try:
         status = await pdb_client.project_status(project.code)
@@ -412,9 +420,13 @@ async def project_pdb(project_id: int, all: bool = Query(False),
             return -int(t["id"])
         except (TypeError, ValueError):
             return 0
+    flags = {str(t["id"]): pdb_topic_flags(t) for t in topics}      # (placeholder, blocking)
     ordered = sorted(topics, key=lambda t: (not t.get("escalated"), -age(t), tie(t)))
-    rest = [t for t in ordered if not t.get("escalated") and str(t["id"]) not in pinned]
-    left_out = {str(t["id"]) for t in rest[PDB_UNPINNED_SHOWN:]} if not all else set()
+    rest = [t for t in ordered if not t.get("escalated") and str(t["id"]) not in pinned
+            and not flags[str(t["id"])][1]]
+    placeholders = {str(t["id"]) for t in rest if flags[str(t["id"])][0]}
+    rest = [t for t in rest if str(t["id"]) not in placeholders]
+    left_out = ({str(t["id"]) for t in rest[PDB_UNPINNED_SHOWN:]} | placeholders) if not all else set()
     out = []
     for t in ordered:
         key = str(t["id"])
@@ -422,9 +434,40 @@ async def project_pdb(project_id: int, all: bool = Query(False),
             continue
         out.append(LopService.line_dict(pinned[key], ctx) if key in pinned
                    else LopService.pdb_topic_dict(t, ctx))
+    counts = {
+        "blocking": sum(1 for p, b in flags.values() if b),
+        "not_blocking": sum(1 for p, b in flags.values() if not b and not p),
+        "placeholder": sum(1 for p, _ in flags.values() if p),
+        "escalated_blocking": sum(1 for t in topics if t.get("escalated") and flags[str(t["id"])][1]),
+    }
     return {"available": True, "reason": None, "status": status,
             "status_reason": status_reason, "topics": out,
-            "hidden": len(left_out)}
+            "hidden": len(left_out - placeholders) if not all else 0, "counts": counts}
+
+
+@router.get("/projects/{project_id}/tool-status")
+async def project_tool_status(project_id: int, user: User = Depends(get_current_user),
+                              db: AsyncSession = Depends(get_db)):
+    """One row per tool for readers outside engineering (German or English
+    on the screen): PS / TS letters as PDB holds them, what they mean, the
+    blocking points (PDB topics and blocking LOP lines linked to the tool),
+    the next blocking point and the next sampling."""
+    try:
+        project = await LopService.get_project(db, project_id, user)
+    except LopError as e:
+        raise _http(e)
+    head = {"project": {"id": project.id, "code": project.code, "name": project.name}}
+    try:
+        status = await pdb_client.project_status(project.code)
+        topics = await pdb_client.project_topics(project.code)
+    except pdb_client.PdbUnavailable as e:
+        return {**head, "available": False, "reason": str(e), "tools": [], "legend": lop_tool_status.LEGEND}
+    lines = await LopService.lines_for_project(db, project_id, "open")
+    ctx = await LopService.context(db, user, lines, can_manage=False)
+    line_rows = [LopService.line_dict(ln, ctx) for ln in lines if ln.kind != "pdb_topic"]
+    return {**head, "available": True, "reason": None,
+            "tools": lop_tool_status.tool_rows(status, topics, line_rows),
+            "legend": lop_tool_status.LEGEND}
 
 
 @router.post("/projects/{project_id}/pdb/{topic_id}/pin")

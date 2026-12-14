@@ -18,7 +18,7 @@ pytestmark = pytest.mark.asyncio
 BASE = "/api/v1/lop"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEAD = ["No.", "Task", "Source", "Tool", "Department", "Responsible", "First due", "Due",
-        "Next check", "Days late", "Status", "Stale", "Last update", "Last comment"]
+        "Next check", "Days late", "Status", "Stale", "Last update", "Last comment", "Blocking"]
 
 
 async def _add(client, auth, pid, title, due=None, dept=None):

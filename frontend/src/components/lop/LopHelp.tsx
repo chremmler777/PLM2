@@ -58,12 +58,41 @@ export function LopHelpContent() {
             one line; goal and steps go into <B>Details</B>. Drop files (drawing, photo, a mail saved as .msg) onto
             the form or onto the open line to attach them; the project team can attach too.</li>
           <li><B>Add from SEP</B>: pull in single SEP items or a whole gate. They do not come in by themselves.</li>
-          <li><B>PDB topics</B> are at the bottom as one line with their number; <B>Show topics</B> opens the list. <B>Pin</B> the ones you want to track: you give the
+          <li><B>PDB topics</B> are at the bottom as one line with the number of blocking topics; <B>Show topics</B> opens the list. <B>Pin</B> the ones you want to track: you give the
             topic a name and a date, and from then on it counts like any other line. The topic itself stays in
             PDB (<B>Open in PDB</B>).</li>
         </ol>
         <Shot src={toolbarPng} width={1148} alt="The buttons above the list"
           caption="The buttons above the list. + Task, Add from SEP and the meeting buttons are for the Project Manager." />
+      </Section>
+
+      <Section title="Blocking, not blocking, placeholders">
+        <ul className={bullets}>
+          <li><B>Blocking</B> means the point holds the next status step of the project or a tool. Blocking lines
+            come first; the counts and red numbers count only blocking points.</li>
+          <li><B>LOP lines</B> start as not blocking. Open the line and press <B>Blocking: no</B> to switch it
+            (Project Manager); <B>+ Task</B> has a Blocking box too. Escalation works the same for both.</li>
+          <li><B>PDB topics</B> decide in PDB: a real open topic blocks; a topic Engineering committed to a date
+            is <B>not blocking</B>. To change it, commit it to a date in PDB.</li>
+          <li><B>Placeholders (template, not filled)</B> are template lines from PDB nobody filled in, like
+            “Sampling issue 1-6”. They are folded away with their number and never count as open.</li>
+        </ul>
+      </Section>
+
+      <Section title="Tool status (Werkzeugstatus)">
+        <p className="mb-1.5 text-sm text-slate-300">
+          <B>Werkzeugstatus</B> above the list opens one row per tool for everyone, German first (DE / EN switch,
+          print button): the letters, what they mean, the blocking points, the next blocking point and the next
+          sampling. Letters are written process / tool (PS / TS) as PDB holds them:
+        </p>
+        <ul className={bullets}>
+          <li><B>C</B>: in optimization, not ready for series.</li>
+          <li><B>B / C</B>: process runs, the tool is still being optimized.</li>
+          <li><B>B / B</B>: the technical handover can start (tool and process run, open points left).</li>
+          <li><B>B / A</B>: technical handover done, molding runs the tool on its own, process set.</li>
+          <li><B>A / A</B>: guided run done, every requirement met, handover complete, engineering out.</li>
+          <li><B>A / B</B> or <B>A / C</B>: process released for series, tool not accepted yet.</li>
+        </ul>
       </Section>
 
       <Section title="Project Manager: tools without a sampling date">

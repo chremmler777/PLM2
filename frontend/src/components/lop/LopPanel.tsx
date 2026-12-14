@@ -7,6 +7,7 @@
  * the server's flags (can_manage, can_report); the server enforces them.
  */
 import { useMemo, useState } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { downloadLopXlsx, getProjectLop, getTeam, lopApi, lopKeys, teamQueryKey } from '../../api/lop'
 import { useAuth } from '../../contexts/AuthContext'
@@ -43,6 +44,19 @@ const chipCls = (on: boolean) =>
   `rounded-full border px-2.5 py-0.5 text-xs ${on
     ? 'border-sky-500 bg-sky-900/40 font-medium text-sky-100'
     : 'border-slate-600 text-slate-300 hover:border-slate-400'}`
+
+/** "Werkzeugstatus": the project's tool status page (a plain link where no router is around, e.g. in tests). */
+function ToolStatusLink({ projectId }: { projectId: number }) {
+  const inRouter = useInRouterContext()
+  const path = `/projects/${projectId}/lop/tool-status`
+  const props = {
+    'data-testid': 'lop-tool-status-link', className: btnSm.ghost,
+    title: 'Tool status per tool in plain words (German, English switch)',
+  }
+  return inRouter
+    ? <Link to={path} {...props}>Werkzeugstatus</Link>
+    : <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${path}`} {...props}>Werkzeugstatus</a>
+}
 
 export default function LopPanel({ projectId }: { projectId: number }) {
   const { userId, actingAsUser } = useAuth()
@@ -150,6 +164,7 @@ export default function LopPanel({ projectId }: { projectId: number }) {
         {pm && <button type="button" className={btnSm.secondary} onClick={() => setSepOpen(true)}>Add from SEP</button>}
         <MeetingButtons projectId={projectId} data={data} detail={meetingDetail.data} />
         <button type="button" className={btnSm.ghost} disabled={exporting} onClick={() => void exportXlsx()}>Excel</button>
+        <ToolStatusLink projectId={projectId} />
         <LopHelp />
       </div>
       <InlineError>{exportError}</InlineError>

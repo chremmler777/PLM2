@@ -25,6 +25,7 @@ export default function NewTaskForm({ projectId, team, people, teamError = null,
   const [due, setDue] = useState('')
   const [owners, setOwners] = useState<number[]>([])
   const [equipment, setEquipment] = useState<number[]>([])
+  const [blocking, setBlocking] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [fileError, setFileError] = useState<string | null>(null)
   const create = useLopWrite(projectId, async (body: LineCreate) => {
@@ -54,6 +55,7 @@ export default function NewTaskForm({ projectId, team, people, teamError = null,
     const more = owners.filter((id) => String(id) !== resp)
     if (more.length > 0) body.additional_owner_ids = more
     if (equipment.length > 0) body.equipment_ids = equipment
+    if (blocking) body.blocking = true
     create.run(body)
   }
   const blocked = !title.trim() || tooLong || detailsTooLong || create.pending || added
@@ -81,6 +83,10 @@ export default function NewTaskForm({ projectId, team, people, teamError = null,
           mainId={resp ? Number(resp) : null} onChange={setOwners} />
         <label className={labelCls}>Due date
           <input type="date" className={inputCls} value={due} onChange={(e) => setDue(e.target.value)} />
+        </label>
+        <label className="flex items-center gap-1.5 pb-1.5 text-xs text-slate-300" title="Blocking = this point holds the next status step">
+          <input type="checkbox" data-testid="new-task-blocking" checked={blocking} onChange={(e) => setBlocking(e.target.checked)} />
+          Blocking
         </label>
         <button type="submit" className={btnSm.primary} disabled={blocked}>Add task</button>
         <button type="button" className={btnSm.ghost} onClick={onDone}>{added ? 'Close' : 'Cancel'}</button>

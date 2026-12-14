@@ -94,7 +94,7 @@ describe('LOP equipment', () => {
     expect(screen.getByTestId('lop-row-1')).toBeTruthy()
     expect(screen.queryByTestId('lop-row-2')).toBeNull()
     expect(screen.queryByTestId('lop-row-3')).toBeNull()
-    expect(within(screen.getByTestId('lop-pdb-group')).getByText(/PDB topics \(1\)/)).toBeTruthy()
+    expect(within(screen.getByTestId('lop-pdb-group')).getByText(/PDB topics: 1 blocking/)).toBeTruthy()
     fireEvent.change(filter, { target: { value: '3346-10' } })
     expect(screen.getByTestId('lop-row-2')).toBeTruthy()
     expect(screen.queryByTestId('lop-row-1')).toBeNull()

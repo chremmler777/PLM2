@@ -13,8 +13,8 @@ from app.services.worksheet_export import _clean
 
 SHEET = "LOP"
 HEADERS = ["No.", "Task", "Source", "Tool", "Department", "Responsible", "First due", "Due",
-           "Next check", "Days late", "Status", "Stale", "Last update", "Last comment"]
-WIDTHS = [7, 60, 16, 9, 18, 20, 12, 12, 12, 10, 16, 7, 12, 50]
+           "Next check", "Days late", "Status", "Stale", "Last update", "Last comment", "Blocking"]
+WIDTHS = [7, 60, 16, 9, 18, 20, 12, 12, 12, 10, 16, 7, 12, 50, 12]
 STATUS_WORDS = {"new": "New", "open": "Open", "in_work": "In work",
                 "done_check": "Done, please check", "closed": "Closed"}
 GROUP_ORDER = {g: i for i, g in enumerate(
@@ -59,6 +59,7 @@ def _row(d: dict) -> list:
         "yes" if d.get("stale") else None,
         local_date(datetime.fromisoformat(d["last_update_at"])) if d.get("last_update_at") else None,
         last["text"] if last else None,
+        "template" if d.get("placeholder") else ("yes" if d.get("blocking") else "no"),
     ]
 
 

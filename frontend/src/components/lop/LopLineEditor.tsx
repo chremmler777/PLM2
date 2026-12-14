@@ -22,6 +22,7 @@ import { useLopWrite } from './useLopWrite'
 const FIELD_LABEL: Record<string, string> = {
   due_date: 'due date', next_check_date: 'next check', status: 'status', responsible: 'responsible',
   department: 'department', title: 'title', details: 'details', responsible_id: 'responsible',
+  blocking: 'blocking',
 }
 
 function historyText(h: LopHistoryItem): string {
@@ -137,6 +138,23 @@ function PmForm({ line, projectId, team, people, teamError }: {
         </InlineError>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
+        {line.kind === 'pdb_topic' ? (
+          <span data-testid={`lop-blocking-${line.id}`} className="mr-2 text-[11px] text-slate-400">
+            {line.placeholder ? 'Template placeholder in PDB: not blocking.'
+              : line.blocking ? 'Blocking (PDB): open and not committed to a date.' : 'Not blocking (PDB): committed to a date.'}
+            {' '}Set in PDB.
+          </span>
+        ) : (
+          <button type="button" data-testid={`lop-blocking-${line.id}`} aria-pressed={!!line.blocking}
+            title="Blocking = this point holds the next status step"
+            disabled={patch.pending || line.status === 'closed'}
+            onClick={() => patch.run({ blocking: !line.blocking })}
+            className={`mr-2 rounded border px-2 py-0.5 text-[11px] ${line.blocking
+              ? 'border-red-500/70 bg-red-900/40 text-red-100'
+              : 'border-slate-600 text-slate-300 hover:border-slate-400'}`}>
+            {line.blocking ? 'Blocking: yes (switch to no)' : 'Blocking: no (switch to yes)'}
+          </button>
+        )}
         {(line.status === 'new' || line.status === 'open') && (
           <button type="button" className={btnSm.ghost} disabled={patch.pending} onClick={() => status('in_work')}>Mark in work</button>
         )}

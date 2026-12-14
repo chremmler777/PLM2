@@ -4,7 +4,7 @@
 import client, { API_BASE_URL } from './client'
 import type {
   LinePatch, LineCreate, LopEquipment, LopFile, LopHistoryItem, LopLine, LopLineInProject, LopLinesQuery,
-  LopMeetingDetail, LopOverview, LopProjectResponse, LopView, MeetingMark, PdbResponse, PinBody, SepCandidateGate, LopMyEscalation, SamplingRequestBody
+  LopMeetingDetail, LopOverview, LopProjectResponse, LopView, MeetingMark, PdbResponse, PinBody, SepCandidateGate, LopMyEscalation, SamplingRequestBody, ToolStatusResponse
 } from '../types/lop'
 
 /** Every LOP query of a project starts with lopKeys.all(projectId): invalidate that after a write. */
@@ -19,6 +19,7 @@ export const lopKeys = {
   history: (projectId: number, lineId: number) => ['lop', projectId, 'history', lineId] as const,
   files: (projectId: number, lineId: number) => ['lop', projectId, 'files', lineId] as const,
   equipment: (projectId: number) => ['lop', projectId, 'equipment'] as const,
+  toolStatus: (projectId: number) => ['lop', projectId, 'tool-status'] as const,
 }
 
 const isNotFound = (e: unknown) => (e as { response?: { status?: number } })?.response?.status === 404
@@ -56,6 +57,8 @@ export const lopApi = {
     (await client.get('/v1/lop/departments/mine')).data,
   pdb: async (projectId: number, all: boolean): Promise<PdbResponse> =>
     (await client.get(`/v1/lop/projects/${projectId}/pdb`, all ? { params: { all: true } } : undefined)).data,
+  toolStatus: async (projectId: number): Promise<ToolStatusResponse> =>
+    (await client.get(`/v1/lop/projects/${projectId}/tool-status`)).data,
   createLine: async (projectId: number, body: LineCreate): Promise<LopLine> =>
     (await client.post(`/v1/lop/projects/${projectId}/lines`, body)).data,
   patchLine: async (lineId: number, body: LinePatch): Promise<LopLine> =>

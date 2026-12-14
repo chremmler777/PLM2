@@ -24,7 +24,7 @@ from app.models.sep import SepGate
 from app.services import lop_rules as rules
 from app.services import lop_sources, pdb_client
 from app.services.lop_meetings import LopMeetings
-from app.services.lop_service import FIRST_DATE_REASON, LopNotFound, LopService, _today, local_date
+from app.services.lop_service import FIRST_DATE_REASON, LopNotFound, LopService, _today, local_date, pdb_topic_flags
 
 logger = logging.getLogger(__name__)
 
@@ -249,16 +249,23 @@ def _pdb_block(answer: Optional[tuple[dict, list[dict]]], items: list[Item]) -> 
     pinned_open = {i.line.ref_key for i in items if i.line.kind == "pdb_topic" and i.open}
     block = {"available": answer is not None, "tools_c": None, "tools_b": None,
              "tools_a": None, "open_topics": None, "escalated": None,
-             "pinned": len(pinned_open), "pdb_without_name_and_date": None}
+             "pinned": len(pinned_open), "pdb_without_name_and_date": None,
+             "not_blocking_topics": None, "placeholder_topics": None}
     if answer is None:
         return block
     status, topics = answer
     letters = [str(t.get("ps") or "").strip().upper()
                for t in (status.get("tools") or []) if isinstance(t, dict)]
+    # only blocking topics count (Christoph 2026-12-14): template placeholders
+    # and topics committed to a date are listed, never counted as open
+    flags = [(t, *pdb_topic_flags(t)) for t in topics]
+    blocking = [t for t, _, b in flags if b]
     block.update(
         tools_c=letters.count("C"), tools_b=letters.count("B"), tools_a=letters.count("A"),
-        open_topics=len(topics), escalated=sum(1 for t in topics if t.get("escalated")),
-        pdb_without_name_and_date=sum(1 for t in topics if str(t["id"]) not in pinned_open))
+        open_topics=len(blocking), escalated=sum(1 for t in blocking if t.get("escalated")),
+        not_blocking_topics=sum(1 for _, p, b in flags if not b and not p),
+        placeholder_topics=sum(1 for _, p, _b in flags if p),
+        pdb_without_name_and_date=sum(1 for t in blocking if str(t["id"]) not in pinned_open))
     return block
 
 

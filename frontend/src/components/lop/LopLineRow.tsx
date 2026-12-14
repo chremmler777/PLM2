@@ -33,6 +33,10 @@ function TaskCell({ line }: { line: LopLine }) {
         )}
         {line.tool_number && <span className="font-semibold tabular-nums">{line.tool_number} · </span>}
         {first}
+        {line.placeholder && (
+          <span data-testid="lop-row-placeholder" title="A PDB template line nobody filled: never blocking, never counted"
+            className="ml-1.5 rounded border border-slate-600 px-1 text-[10px] text-slate-400">template</span>
+        )}
       </div>
       {more && <div className="text-[11px] text-slate-400">{more}</div>}
       {line.details && <div data-testid="lop-row-details" className="line-clamp-2 whitespace-pre-line text-[11px] text-slate-400" title={line.details}>{line.details}</div>}
@@ -162,7 +166,7 @@ export default function LopLineRow({ line, ctx, expanded, onToggle }: {
         <span className={line.status === 'done_check' ? 'font-medium text-amber-300' : 'text-slate-300'}>
           {STATUS_LABEL[line.status]}
         </span>
-        {line.handover_impact && <span className="text-[11px] text-slate-400"> · blocks handover</span>}
+        {line.pdb_handover_impact === 'fundamental' && <span className="text-[11px] text-slate-400"> · blocks handover</span>}
       </td>
       <td className="max-w-[16rem] py-1.5 pr-3 text-slate-400">
         {line.last_comment ? <span className="line-clamp-2" title={line.last_comment.text}>{line.last_comment.text}</span>

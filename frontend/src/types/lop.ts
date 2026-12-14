@@ -86,6 +86,11 @@ export interface LopLine {
   last_comment: LopLastComment | null
   can_manage: boolean
   can_report: boolean
+  /** Holds the next status step. LOP lines: set by the PM (default no);
+   *  PDB topics: PDB's flag (real, open, not committed to a date). */
+  blocking?: boolean
+  /** A PDB template line nobody filled ("Sampling issue 1-6"): never blocking, never counted. */
+  placeholder?: boolean
   // PDB topics (pinned or not)
   pinned?: boolean
   tool_number?: string | null
@@ -95,6 +100,8 @@ export interface LopLine {
   committed_until?: string | null
   last_log_at?: string | null
   handover_impact?: boolean
+  /** PDB's own word: fundamental | committed | null. */
+  pdb_handover_impact?: string | null
   pdb_department?: string | null
   pdb_live?: boolean
 }
@@ -153,7 +160,60 @@ export interface PdbResponse {
   status: PdbStatus | null
   status_reason?: string | null
   topics: LopLine[]
+  /** Topics left out of the default list that are not placeholders. */
   hidden: number
+  /** Over every open topic of the project (null when PDB is down; older servers send none). */
+  counts?: PdbTopicCounts | null
+}
+
+export interface PdbTopicCounts {
+  blocking: number
+  not_blocking: number
+  placeholder: number
+  escalated_blocking: number
+}
+
+export type ToolStage =
+  | 'optimization' | 'qualifying' | 'technical_ready' | 'technical_done'
+  | 'full_handover' | 'series_tool_open' | 'not_started' | 'incomplete'
+
+export interface ToolBlockingPoint {
+  source: 'pdb' | 'lop'
+  id: number | string | null
+  title: string
+  department: string | null
+  age_days: number | null
+  due_date: string | null
+  urgent: boolean
+}
+
+export interface ToolStatusRow {
+  tool_number: string
+  tool_name: string | null
+  ps: string | null
+  ts: string | null
+  stage: ToolStage
+  meaning: { de: string; en: string }
+  blocking: number
+  not_blocking: number
+  placeholder: number
+  escalated_blocking: number
+  next_blocking: ToolBlockingPoint | null
+  next_sampling: PdbNextSampling | null
+  sampling_requested_week: string | null
+}
+
+export interface ToolStatusLegend {
+  stages: { stage: ToolStage; letters: string; de: string; en: string }[]
+  notes: { de: string[]; en: string[] }
+}
+
+export interface ToolStatusResponse {
+  project: { id: number; code: string; name: string }
+  available: boolean
+  reason: string | null
+  tools: ToolStatusRow[]
+  legend: ToolStatusLegend
 }
 
 export interface SepCandidateGate {
@@ -202,6 +262,8 @@ export interface LinePatch {
   due_date?: string | null
   next_check_date?: string | null
   status?: LopStatus
+  /** PM / admin; not on PDB topics. */
+  blocking?: boolean
   reason?: string
 }
 
@@ -214,6 +276,7 @@ export interface LineCreate {
   responsible_id?: number | null
   additional_owner_ids?: number[]
   equipment_ids?: number[]
+  blocking?: boolean
 }
 
 export type SamplingPurpose = 'material_test' | 'validation_mrr' | 'ecr_validation' | 'part_demand'
@@ -271,6 +334,8 @@ export interface LopPdbSummary {
   escalated: number | null
   pinned: number
   pdb_without_name_and_date: number | null
+  not_blocking_topics?: number | null
+  placeholder_topics?: number | null
 }
 
 export interface LopProjectKpi extends LopKpi {

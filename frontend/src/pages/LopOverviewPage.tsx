@@ -270,7 +270,7 @@ function ProjectTable({ rows, onOpen }: { rows: LopProjectKpi[]; onOpen: Open })
               <KpiHeads />
               <th scope="col" className={`${th} pl-3`}>Current gate</th>
               <th scope="col" className={thNum}>Tools C / B / A</th>
-              <th scope="col" className={thNum}>Topics open</th>
+              <th scope="col" className={thNum} title="Open PDB topics that block: no template placeholders, nothing committed to a date">Topics blocking</th>
               <th scope="col" className={thNum}>Escalated</th>
               <th scope="col" className={thNum}>Without name and date</th>
             </tr>

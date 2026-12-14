@@ -32,6 +32,7 @@ export function pdbTopic(over: Partial<LopLine> = {}): LopLine {
     department_name: 'Process ENG', responsible_name: null, group: 'pdb', under_control: false,
     pinned: false, tool_number: '227701', age_days: 41, escalation_level: 2, escalated: true,
     committed_until: null, handover_impact: true, pdb_department: 'Process ENG', pdb_live: true,
+    blocking: true, placeholder: false, pdb_handover_impact: 'fundamental',
     ...over,
   })
 }

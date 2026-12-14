@@ -93,10 +93,42 @@ def pdb_topic_text(topic: dict) -> str:
     return f"{issue}\nTo do: {todo}" if issue and todo else (issue or todo)
 
 
+def pdb_topic_flags(topic: dict) -> tuple[bool, bool]:
+    """(placeholder, blocking) of a live PDB topic.
+
+    PDB sends both flags since its 2026-12-14 feed (placeholder = a template
+    line nobody filled, e.g. "Sampling issue 1-6"; blocking = real, open and
+    not committed to a date). An older PDB sends neither: then no topic is a
+    placeholder and a topic blocks unless Engineering committed it to a date
+    (handover_impact "committed" or a committed_until day). A placeholder
+    never blocks."""
+    raw_placeholder = topic.get("placeholder")
+    placeholder = bool(raw_placeholder) if raw_placeholder is not None else False
+    raw_blocking = topic.get("blocking")
+    if raw_blocking is not None:
+        blocking = bool(raw_blocking)
+    else:
+        impact = topic.get("handover_impact")
+        committed = (isinstance(impact, str) and impact.strip().lower() == "committed") \
+            or bool(topic.get("committed_until"))
+        blocking = not committed
+    return placeholder, blocking and not placeholder
+
+
 def _pdb_fields(topic: Optional[dict]) -> dict:
-    """The live PDB columns of a topic line; empty values when PDB data is not at hand."""
+    """The live PDB columns of a topic line; empty values when PDB data is not at hand.
+    `blocking` and `placeholder` only when PDB data is at hand (a pinned line
+    keeps its own `blocking` otherwise)."""
     t = topic or {}
+    impact = t.get("handover_impact")
+    flags = {}
+    if topic is not None:
+        placeholder, blocking = pdb_topic_flags(topic)
+        flags = {"placeholder": placeholder, "blocking": blocking}
     return {
+        **flags,
+        # PDB's own word: fundamental | committed | null (older PDB: a bool)
+        "pdb_handover_impact": impact if isinstance(impact, str) else None,
         "tool_number": t.get("tool_number"),
         "age_days": (t.get("age_days") or 0) if topic else None,
         "escalation_level": t.get("escalation_level"),
@@ -427,7 +459,8 @@ class LopService:
                           next_check_date: Optional[date] = None,
                           responsible_id: Optional[int] = None,
                           additional_owner_ids: Optional[list[int]] = None,
-                          equipment_ids: Optional[list[int]] = None) -> LopLine:
+                          equipment_ids: Optional[list[int]] = None,
+                          blocking: bool = False) -> LopLine:
         await LopService.get_project(session, project_id, user)
         if not await LopService.can_manage(session, user, project_id):
             raise LopForbidden("Only the Project Manager creates lines")
@@ -448,7 +481,7 @@ class LopService:
             responsible_is_default=is_default, due_date=due_date,
             first_due_date=due_date, next_check_date=next_check_date,
             status="open" if department_id is not None and has_date else "new",
-            created_by=user.id)
+            blocking=bool(blocking), created_by=user.id)
         LopService._touch(line, user)
         line.created_at = line.last_update_at
         session.add(line)
@@ -532,6 +565,16 @@ class LopService:
             await LopService._check_responsible(session, line.project_id, body["responsible_id"])
             changed |= await LopService._set_responsible(
                 session, line, user, body["responsible_id"], False, reason)
+
+        if body.get("blocking") is not None:
+            if line.kind == "pdb_topic":
+                raise LopError("A PDB topic is blocking or not in PDB: commit it to a date there")
+            new_blocking = bool(body["blocking"])
+            if new_blocking != bool(line.blocking):
+                LopService._event(session, line, user, "blocking",
+                                  "yes" if line.blocking else "no",
+                                  "yes" if new_blocking else "no", reason)
+                line.blocking, changed = new_blocking, True
 
         if "equipment_ids" in body:
             changed |= await LopService.set_equipment(
@@ -687,7 +730,7 @@ class LopService:
             title=(str(topic.get("issue") or topic.get("todo") or "").strip() or "PDB topic")[:500],
             department_id=dept_id, responsible_id=responsible_id,
             responsible_is_default=is_default, due_date=due_date, first_due_date=due_date,
-            next_check_date=next_check_date, status="open",
+            next_check_date=next_check_date, status="open", blocking=pdb_topic_flags(topic)[1],
             created_by=user.id, created_at=now, last_update_at=now, last_update_by=user.id)
         line, created = await lop_sources._insert_line(session, line)
         if created:
@@ -920,6 +963,7 @@ class LopService:
             "responsible_is_default": line.responsible_is_default,
             "due_date": _iso(line.due_date), "first_due_date": _iso(line.first_due_date),
             "due_is_default": line.due_is_default, "next_check_date": _iso(line.next_check_date),
+            "blocking": bool(line.blocking), "placeholder": False,
             "status": status, "closed_at": _iso(line.closed_at), "closed_by": line.closed_by,
             "last_update_at": _iso(line.last_update_at), "last_update_by": line.last_update_by,
             "created_at": _iso(line.created_at), "created_by": line.created_by,
@@ -965,6 +1009,7 @@ class LopService:
             "department_id": None, "responsible_id": None,
             "responsible_is_default": False, "due_date": None, "first_due_date": None,
             "due_is_default": False, "next_check_date": None, "status": "open",
+            "blocking": False, "placeholder": False,
             "closed_at": None, "closed_by": None, "last_update_at": None, "last_update_by": None,
             "created_at": None, "created_by": None, "source_label": "PDB topic",
             "text": pdb_topic_text(topic), "source_context": None, "source_closed": False,
