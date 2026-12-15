@@ -13,7 +13,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Flag } from 'lucide-react'
 import { lopApi, lopKeys } from '../../api/lop'
 import Dialog from '../common/Dialog'
-import { BLOCKING_LABEL, PDB_SCHEDULE_URL, awayLabel, escalationLabel, inHouse, notHereLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, shortDay, splitBlocking } from '../../lib/lop'
+import { BLOCKING_LABEL, PDB_SCHEDULE_URL, awayLabel, escalationLabel, inHouse, notHereLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, samplingExempt, shortDay, splitBlocking } from '../../lib/lop'
 import type { LopLine, PdbResponse, PdbTool, PdbTopicCounts } from '../../types/lop'
 import RequestSamplingDialog from './RequestSamplingDialog'
 import HandoverCell from './LopHandover'
@@ -31,7 +31,7 @@ const linkCls = 'underline decoration-dotted underline-offset-2'
 /** Process and tool status both A: the tool needs no further sampling. */
 const isAA = (t: PdbTool) => (t.ps ?? '').toUpperCase() === 'A' && (t.ts ?? '').toUpperCase() === 'A'
 /** A tool that is not A/A and has no sampling on the calendar. */
-const needsSampling = (t: PdbTool) => !isAA(t) && !t.next_sampling
+const needsSampling = (t: PdbTool) => !isAA(t) && !t.next_sampling && !samplingExempt(t.handover)
 
 const SORT_KEY = 'plm2.lop.pdbToolSort'
 export type ToolSort = 'status' | 'tool'
@@ -111,6 +111,10 @@ function NextSampling({ tool, onRequest }: { tool: PdbTool; onRequest?: () => vo
     )
   }
   if (isAA(tool)) return <span className="text-slate-600">-</span>
+  if (samplingExempt(tool.handover)) {
+    return <span data-testid="pdb-next-sampling" className="whitespace-nowrap text-slate-400"
+      title="The full handover is running: no new sampling date needed unless it is rejected">full handover running</span>
+  }
   return (
     <span data-testid="pdb-next-sampling" className="flex items-center gap-2 whitespace-nowrap">
       <span className={inHouse(tool.status) ? 'font-medium text-red-300' : 'text-slate-500'}>

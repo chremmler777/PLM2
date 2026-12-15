@@ -11,16 +11,16 @@ type Lang = 'de' | 'en'
 const T = {
   en: {
     running: { technical: 'Technical handover running', full: 'Full handover running' },
-    ready: { technical: 'Ready for technical handover', full: 'Ready for full handover' },
+    ready: { technical: 'Plan the technical handover', full: 'Plan the full handover' },
     blocked: { technical: 'Technical handover blocked', full: 'Full handover blocked' },
-    stage: { technical: 'Technical', full: 'Full' }, state: { running: 'running', ready: 'ready', blocked: 'blocked' },
+    stage: { technical: 'Technical', full: 'Full' }, state: { running: 'running', ready: 'plan handover', blocked: 'blocked' },
     run: 'run', waiting: 'waiting on', blockers: (n: number) => `${n} blocker${n === 1 ? '' : 's'}`,
   },
   de: {
     running: { technical: 'Technische Uebergabe laeuft', full: 'Komplette Uebergabe laeuft' },
-    ready: { technical: 'Bereit fuer technische Uebergabe', full: 'Bereit fuer komplette Uebergabe' },
+    ready: { technical: 'Technische Uebergabe planen', full: 'Komplette Uebergabe planen' },
     blocked: { technical: 'Technische Uebergabe blockiert', full: 'Komplette Uebergabe blockiert' },
-    stage: { technical: 'Technisch', full: 'Komplett' }, state: { running: 'laeuft', ready: 'bereit', blocked: 'blockiert' },
+    stage: { technical: 'Technisch', full: 'Komplett' }, state: { running: 'laeuft', ready: 'Uebergabe planen', blocked: 'blockiert' },
     run: 'Lauf', waiting: 'wartet auf', blockers: (n: number) => `${n} ${n === 1 ? 'Blocker' : 'Blocker'}`,
   },
 } as const
@@ -55,7 +55,7 @@ export default function HandoverCell({ h, lang = 'en', compact = false }: {
   const blocked = h.blockers.length > 0
   const tone = h.state === 'running'
     ? (blocked ? 'border-red-500 bg-red-950/50 text-red-100' : 'border-sky-500 bg-sky-950/50 text-sky-100')
-    : h.state === 'blocked' ? 'border-amber-600 bg-amber-950/40 text-amber-100' : 'border-emerald-600 bg-emerald-950/40 text-emerald-100'
+    : h.state === 'blocked' ? 'border-amber-600 bg-amber-950/40 text-amber-100' : 'border-violet-500 bg-violet-950/50 text-violet-100'
   const label = t[h.state][h.stage]
   const sub = h.state === 'running'
     ? [h.run_date ? `${t.run} ${day(h.run_date, lang)}` : null,
@@ -63,7 +63,8 @@ export default function HandoverCell({ h, lang = 'en', compact = false }: {
     : ''
   const reasons = h.blockers.map((b) => shortBlocker(b, lang))
   if (compact) {
-    const detail = blocked ? reasons.join(' · ') : sub
+    const detail = blocked ? reasons.join(' · ')
+      : h.state === 'ready' ? (lang === 'de' ? 'Gates erfuellt: Lauf buchen und starten' : 'gates met: book the run and start it') : sub
     return (
       <div data-testid="handover-cell" className="flex min-w-0 items-center gap-1.5"
         title={[label, sub, ...h.blockers].filter(Boolean).join('\n')}>

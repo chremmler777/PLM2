@@ -225,3 +225,10 @@ export function awayLabel(t: { status?: string | null; away_at?: string | null; 
     : (lang === 'de' ? ', Rueckgabe offen' : ', back date not set')
   return lang === 'de' ? `extern bei ${where}${back}` : `at ${where}${back}`
 }
+
+/** No new sampling date is needed while a full handover runs (Christoph 2026-12-15): the guided run is
+ *  the run. A rejection brings the flag back. A technical handover can run in parallel with samplings,
+ *  so it never exempts. */
+export function samplingExempt(h: { state: string; stage: string; blockers: string[] } | null | undefined): boolean {
+  return !!h && h.state === 'running' && h.stage === 'full' && !h.blockers.some((b) => / rejected$/.test(b))
+}

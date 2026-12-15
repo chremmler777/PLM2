@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import LopPanel from './LopPanel'
 import PdbStatusBox, { sortTools } from './PdbStatusBox'
 import { lopLine, lopProject, pdbResponse, pdbTopic } from './lop.fixtures'
-import { awayLabel, blockingKind, inHouse, notBlockingReason, notHereLabel, splitBlocking } from '../../lib/lop'
+import { awayLabel, blockingKind, inHouse, notBlockingReason, notHereLabel, samplingExempt, splitBlocking } from '../../lib/lop'
 import HandoverCell from './LopHandover'
 import type { LopProjectResponse, PdbResponse, PdbTool } from '../../types/lop'
 
@@ -204,7 +204,17 @@ describe('handover state (PDB)', () => {
   })
   it('German: ready for the next stage', () => {
     render(<HandoverCell lang="de" h={{ state: 'ready', stage: 'full', stage_label: 'x', blockers: [] }} />)
-    expect(screen.getByTestId('handover-cell').textContent).toBe('Bereit fuer komplette Uebergabe')
+    expect(screen.getByTestId('handover-cell').textContent).toBe('Komplette Uebergabe planen')
     expect(screen.queryByTestId('handover-blockers')).toBeNull()
+  })
+})
+
+describe('sampling flag while a handover runs', () => {
+  it('a running full handover needs no new sampling date until it is rejected; a technical one does', () => {
+    expect(samplingExempt({ state: 'running', stage: 'full', blockers: [] })).toBe(true)
+    expect(samplingExempt({ state: 'running', stage: 'full', blockers: ['Molding rejected'] })).toBe(false)
+    expect(samplingExempt({ state: 'running', stage: 'technical', blockers: [] })).toBe(false)
+    expect(samplingExempt({ state: 'ready', stage: 'full', blockers: [] })).toBe(false)
+    expect(samplingExempt(null)).toBe(false)
   })
 })

@@ -15,7 +15,7 @@ import { lopApi, lopKeys } from '../api/lop'
 import { InlineError } from '../components/lop/lopUi'
 import { lopErrorMessage } from '../components/lop/useLopWrite'
 import { btnSm } from '../components/common/buttonStyles'
-import { awayLabel, inHouse, notHereLabel, shortDay } from '../lib/lop'
+import { awayLabel, inHouse, notHereLabel, samplingExempt, shortDay } from '../lib/lop'
 import HandoverCell from '../components/lop/LopHandover'
 import type { ToolStage, ToolStatusRow } from '../types/lop'
 
@@ -33,7 +33,7 @@ export const TEXT = {
     pdbDown: 'PDB ist nicht erreichbar', noTools: 'Keine Werkzeuge in TWOS/PDB.',
     tool: 'Werkzeug', name: 'Bezeichnung', ps: 'PS (Prozess)', ts: 'TS (Werkzeug)', meaning: 'Bedeutung',
     blocking: 'Blockierende Punkte', next: 'Naechster blockierender Punkt', sampling: 'Naechste Bemusterung',
-    none: 'keine', nonePlanned: 'keine geplant', notConfirmed: 'nicht bestaetigt',
+    none: 'keine', nonePlanned: 'keine geplant', fullRunning: 'nicht noetig, komplette Uebergabe laeuft', notConfirmed: 'nicht bestaetigt',
     requested: (d: string) => `gewuenscht fuer Woche ab ${d}`,
     notBlocking: (n: number) => `+ ${n} nicht blockierend`, placeholders: (n: number) => `${n} leere Vorlagen`,
     open: (d: number) => `${d} Tage offen`, due: (d: string) => `faellig ${d}`, escalated: 'eskaliert', late: 'ueberfaellig',
@@ -45,7 +45,7 @@ export const TEXT = {
     pdbDown: 'PDB cannot be reached', noTools: 'No tools in TWOS/PDB.',
     tool: 'Tool', name: 'Name', ps: 'PS (process)', ts: 'TS (tool)', meaning: 'Meaning',
     blocking: 'Blocking points', next: 'Next blocking point', sampling: 'Next sampling',
-    none: 'none', nonePlanned: 'none planned', notConfirmed: 'not confirmed',
+    none: 'none', nonePlanned: 'none planned', fullRunning: 'not needed, full handover running', notConfirmed: 'not confirmed',
     requested: (d: string) => `asked for the week of ${d}`,
     notBlocking: (n: number) => `+ ${n} not blocking`, placeholders: (n: number) => `${n} empty templates`,
     open: (d: number) => `open ${d} d`, due: (d: string) => `due ${d}`, escalated: 'escalated', late: 'late',
@@ -120,6 +120,7 @@ function NextSampling({ row, lang }: { row: ToolStatusRow; lang: Lang }) {
     )
   }
   if (row.stage === 'full_handover') return <span className="text-slate-500">-</span>
+  if (samplingExempt(row.handover)) return <span className="text-slate-400 print:text-slate-700">{t.fullRunning}</span>
   return (
     <span className="text-red-300 print:text-red-800">
       {t.nonePlanned}
