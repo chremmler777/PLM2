@@ -11,7 +11,8 @@ function wrap(ui: React.ReactElement) {
 }
 
 describe('PdbStatusBox', () => {
-  beforeEach(() => window.localStorage.clear())
+  // these tests read the rows in tool-number order (the default sort is worst first)
+  beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem('plm2.lop.pdbToolSort', 'tool') })
   afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
   it('opens small: the numbers, no tool table, until "Show tools"', () => {

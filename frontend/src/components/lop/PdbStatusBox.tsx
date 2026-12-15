@@ -32,6 +32,21 @@ const isAA = (t: PdbTool) => (t.ps ?? '').toUpperCase() === 'A' && (t.ts ?? '').
 /** A tool that is not A/A and has no sampling on the calendar. */
 const needsSampling = (t: PdbTool) => !isAA(t) && !t.next_sampling
 
+const SORT_KEY = 'plm2.lop.pdbToolSort'
+export type ToolSort = 'status' | 'tool'
+/** C = 2, B = 1, A = 0; no letter yet (not started in PDB) counts as worst. */
+const letterRank = (v?: string | null) => ({ A: 0, B: 1, C: 2 } as Record<string, number>)[(v ?? '').toUpperCase()] ?? 3
+/** Worst first: C/C and no letters on top, then a missing sampling date, then more blocking topics; A/A last. */
+export function sortTools<T extends PdbTool>(tools: T[], sort: ToolSort, blockingOf: (t: T) => number = () => 0): T[] {
+  const byNo = (a: T, b: T) => a.tool_number.localeCompare(b.tool_number, undefined, { numeric: true })
+  if (sort === 'tool') return [...tools].sort(byNo)
+  return [...tools].sort((a, b) =>
+    (letterRank(b.ps) + letterRank(b.ts)) - (letterRank(a.ps) + letterRank(a.ts))
+    || Number(needsSampling(b)) - Number(needsSampling(a))
+    || blockingOf(b) - blockingOf(a)
+    || byNo(a, b))
+}
+
 const STEPS: { key: 'sampling' | 'qualifying' | 'technical_handover' | 'ready' | 'series'; label: string }[] = [
   { key: 'sampling', label: 'Sampling' },
   { key: 'qualifying', label: 'Qualifying' },
@@ -161,10 +176,12 @@ type TopicSort = 'urgency' | 'age' | 'department' | 'tool'
 /** What is open in PDB, for a quick look: escalated first, then oldest. For
  *  one tool or for the whole project. Reads every open topic when the box
  *  only holds the first ones. */
-function TopicsDialog({ projectId, pdb, tool, onClose }: {
+function TopicsDialog({ projectId, pdb, tool, onClose, unfold = false }: {
   projectId?: number; pdb: PdbResponse; tool: string | null; onClose: () => void
+  /** Opened from "Not blocking": show the template placeholders unfolded. */
+  unfold?: boolean
 }) {
-  const [showPlaceholders, setShowPlaceholders] = useState(false)
+  const [showPlaceholders, setShowPlaceholders] = useState(unfold)
   // one tool, or the placeholders asked for: read every topic (the default list leaves placeholders out)
   const needAll = ((pdb.hidden ?? 0) > 0 || ((tool != null || showPlaceholders) && (pdb.counts?.placeholder ?? 0) > 0))
     && projectId != null
@@ -297,9 +314,18 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
   const [hideAA, setHideAA] = useState(() => readFlag(HIDE_AA_KEY))
   /** undefined: closed; null: all tools; else one tool number. */
   const [topicsOf, setTopicsOf] = useState<string | null | undefined>(undefined)
+  const [unfold, setUnfold] = useState(false)
+  const openTopics = (tool: string | null, showAll = false) => { setUnfold(showAll); setTopicsOf(tool) }
   const [requestFor, setRequestFor] = useState<PdbTool | null>(null)
   const toggle = () => setOpen((v) => { writeFlag(OPEN_KEY, !v); return !v })
   const toggleAA = () => setHideAA((v) => { writeFlag(HIDE_AA_KEY, !v); return !v })
+  const [toolSort, setToolSortState] = useState<ToolSort>(() => {
+    try { return window.localStorage.getItem(SORT_KEY) === 'tool' ? 'tool' : 'status' } catch { return 'status' }
+  })
+  const setToolSort = (v: ToolSort) => {
+    setToolSortState(v)
+    try { window.localStorage.setItem(SORT_KEY, v) } catch { /* private window: not kept */ }
+  }
   let canExpand = false
 
   const body = () => {
@@ -318,7 +344,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
         tone={escalated > 0 ? 'warn' : 'plain'}
         label={`blocking ${c.blocking === 1 ? 'topic' : 'topics'}${escalated ? ` · ${escalated} escalated` : ''}`
           + (c.not_blocking + c.placeholder > 0 ? ` (+ ${c.not_blocking} not blocking, ${c.placeholder} placeholders)` : '')}
-        onClick={total > 0 ? () => setTopicsOf(null) : undefined}
+        onClick={total > 0 ? () => openTopics(null) : undefined}
         title="Show what is open: blocking, not blocking and template placeholders"
       />
     )
@@ -356,6 +382,17 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
             <input type="checkbox" data-testid="pdb-hide-aa" checked={hideAA} onChange={toggleAA} />
             Hide tools that are A/A
           </label>
+          <span className="flex items-center gap-1" role="group" aria-label="Sort tools">
+            Sort
+            {(['status', 'tool'] as const).map((k) => (
+              <button key={k} type="button" data-testid={`pdb-tool-sort-${k}`} aria-pressed={toolSort === k}
+                onClick={() => setToolSort(k)}
+                title={k === 'status' ? 'Worst first: C/C and missing sampling dates on top, A/A at the bottom' : 'By tool number'}
+                className={`rounded border px-1.5 py-0.5 ${toolSort === k ? 'border-sky-500 bg-sky-900/40 text-sky-100' : 'border-slate-600 text-slate-300 hover:bg-slate-700/50'}`}>
+                {k === 'status' ? 'Status' : 'Tool no.'}
+              </button>
+            ))}
+          </span>
           {hiddenAA > 0 && <span className="text-slate-400">{hiddenAA} hidden</span>}
         </div>
         {shown.length === 0 ? <Note>Every tool is A/A.</Note> : (
@@ -373,8 +410,13 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
             </tr>
           </thead>
           <tbody>
-            {toolRows(shown, pdb.topics).map(({ tool, blocking, escalated: esc, oldest }) => (
-              <tr key={tool.tool_number} data-testid="pdb-tool-row" className="border-t border-slate-700/60 text-slate-200">
+            {toolRows(sortTools(shown, toolSort, (t) => pdb.topics.filter((x) => x.tool_number === t.tool_number && x.blocking && !x.placeholder).length), pdb.topics).map(({ tool, blocking, escalated: esc, oldest }) => (
+              <tr key={tool.tool_number} data-testid="pdb-tool-row" title="Click for what is open on this tool"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('button, a, input, select, label')) return
+                  if ((tool.open_topics ?? 0) > 0) openTopics(tool.tool_number, true)
+                }}
+                className={`border-t border-slate-700/60 text-slate-200 transition-colors hover:bg-sky-900/25 ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
                 <td className="py-1 pr-3 font-medium tabular-nums whitespace-nowrap">
                   {needsSampling(tool) && (
                     <span title="Not A/A and no sampling planned" data-testid="pdb-tool-flag">
@@ -393,7 +435,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                 <td className="py-1 pr-3 tabular-nums">
                   {(tool.open_topics ?? 0) > 0 ? (
                     <button type="button" data-testid="pdb-tool-topics" title="Show what is open on this tool"
-                      onClick={() => setTopicsOf(tool.tool_number)}
+                      onClick={() => openTopics(tool.tool_number)}
                       className="rounded px-1 text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
                       {blocking}
                     </button>
@@ -401,7 +443,13 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                   {esc > 0 && <span className="ml-1.5 rounded bg-red-900/50 px-1.5 text-[11px] text-red-200">{esc} escalated</span>}
                 </td>
                 <td data-testid="pdb-tool-not-blocking" className="py-1 pr-3 tabular-nums text-slate-400">
-                  {Math.max(0, (tool.open_topics ?? 0) - blocking)}
+                  {(tool.open_topics ?? 0) - blocking > 0 ? (
+                    <button type="button" data-testid="pdb-tool-not-blocking-open" title="Show what is open but not blocking on this tool"
+                      onClick={() => openTopics(tool.tool_number, true)}
+                      className="rounded px-1 text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
+                      {(tool.open_topics ?? 0) - blocking}
+                    </button>
+                  ) : 0}
                 </td>
                 <td className="py-1 tabular-nums text-slate-300">{oldest != null ? `${oldest} d` : ''}</td>
               </tr>
@@ -430,7 +478,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
       </h4>
       {content}
       {topicsOf !== undefined && pdb?.available && (
-        <TopicsDialog projectId={projectId} pdb={pdb} tool={topicsOf} onClose={() => setTopicsOf(undefined)} />
+        <TopicsDialog projectId={projectId} pdb={pdb} tool={topicsOf} unfold={unfold} onClose={() => setTopicsOf(undefined)} />
       )}
       {requestFor && projectId != null && (
         <RequestSamplingDialog projectId={projectId} tool={requestFor} onClose={() => setRequestFor(null)} />

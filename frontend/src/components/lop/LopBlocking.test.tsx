@@ -3,10 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import LopPanel from './LopPanel'
-import PdbStatusBox from './PdbStatusBox'
+import PdbStatusBox, { sortTools } from './PdbStatusBox'
 import { lopLine, lopProject, pdbResponse, pdbTopic } from './lop.fixtures'
 import { blockingKind, notBlockingReason, splitBlocking } from '../../lib/lop'
-import type { LopProjectResponse, PdbResponse } from '../../types/lop'
+import type { LopProjectResponse, PdbResponse, PdbTool } from '../../types/lop'
 
 const clientMocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock('../../api/client', () => ({ default: clientMocks, API_BASE_URL: '' }))
@@ -126,5 +126,42 @@ describe('PdbStatusBox blocking', () => {
     const dialog = screen.getByTestId('pdb-topics-dialog')
     expect(within(dialog).getByTestId('pdb-topics-part-blocking').textContent).toContain('Blocking (1)')
     expect(within(dialog).getByTestId('pdb-topics-part-not_blocking').textContent).toContain('committed to Jan 10')
+  })
+
+  it('the Not blocking count per tool opens the same list', () => {
+    window.localStorage.clear()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const base = pdbResponse()
+    const tools = base.status!.tools.map((t) => (t.tool_number === '227701' ? { ...t, open_topics: 2 } : t))
+    render(<QueryClientProvider client={qc}><PdbStatusBox pdb={{ ...base, status: { ...base.status!, tools },
+      topics: [pdbTopic(), { ...committed, tool_number: '227701' }],
+      counts: { blocking: 1, not_blocking: 1, placeholder: 0, escalated_blocking: 1 },
+    }} /></QueryClientProvider>)
+    const box = screen.getByTestId('pdb-status-box')
+    fireEvent.click(within(box).getByTestId('pdb-box-toggle'))
+    const link = within(box).getAllByTestId('pdb-tool-not-blocking-open')[0]
+    expect(link.textContent).toBe('1')
+    fireEvent.click(link)
+    const dialog = screen.getByTestId('pdb-topics-dialog')
+    expect(within(dialog).getByTestId('pdb-topics-part-not_blocking').textContent).toContain('committed to Jan 10')
+  })
+
+  it('a click on the line (not a button) opens the quick look', async () => {
+    mount()
+    const row = await screen.findByTestId('lop-row-1')
+    fireEvent.click(within(row).getByText('Gauge for trial'))
+    const dlg = await screen.findByTestId('lop-line-overview')
+    expect(dlg.textContent).toContain('Blocking: holds the next status step')
+    fireEvent.click(within(dlg).getByRole('button', { name: /close/i }))
+    fireEvent.click(within(screen.getByTestId('lop-row-2')).getByRole('button', { name: /(edit|open) line 2$/i }))
+    expect(screen.queryByTestId('lop-line-overview')).toBeNull()   // the chevron opens the editor, not the quick look
+  })
+
+  it('sorts tools worst first by default, tool number on the switch', () => {
+    const t = (tool_number: string, ps: string | null, ts: string | null, next = true) =>
+      ({ tool_number, ps, ts, next_sampling: next ? { id: 1, start_date: '2027-01-05', state: 'confirmed' } : null }) as PdbTool
+    const tools = [t('3350', 'A', 'A'), t('3348', 'B', 'B'), t('3360', 'C', 'C'), t('3349', 'B', 'B', false), t('3351', null, null)]
+    expect(sortTools(tools, 'status').map((x) => x.tool_number)).toEqual(['3351', '3360', '3349', '3348', '3350'])
+    expect(sortTools(tools, 'tool').map((x) => x.tool_number)).toEqual(['3348', '3349', '3350', '3351', '3360'])
   })
 })

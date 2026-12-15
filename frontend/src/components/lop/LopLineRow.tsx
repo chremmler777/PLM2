@@ -3,12 +3,14 @@
  * Confirm name, Confirm / Reopen a done line (PM), Done, please check (the
  * responsible), Discussed / Escalate during a meeting, Pin an open PDB topic.
  */
+import { useState, type MouseEvent } from 'react'
 import { ChevronDown, ChevronRight, Paperclip, Pin } from 'lucide-react'
 import { lopApi } from '../../api/lop'
 import { MARK_LABEL, STATUS_LABEL, dueLabel, escalationLabel, pdbTopicUrl, shortDay, sourceLabel, sourceTone } from '../../lib/lop'
 import type { LinePatch, LopLine, LopMeetingRef, MeetingMark } from '../../types/lop'
 import { btnSm } from '../common/buttonStyles'
 import { EquipmentTags } from './LopEquipment'
+import LopLineOverview from './LopLineOverview'
 import { DefaultMarker, InlineError } from './lopUi'
 import { useLopWrite } from './useLopWrite'
 
@@ -136,8 +138,16 @@ export default function LopLineRow({ line, ctx, expanded, onToggle }: {
   }
   const meetingMark = line.meeting_mark ?? 'none'
   const rowTestId = id != null ? `lop-row-${id}` : `lop-row-pdb-${line.ref_key}`
+  const [overview, setOverview] = useState(false)
+  /** A click on the row itself (not a button, link or field, not selecting text) opens the quick look. */
+  const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea, label, dialog')) return
+    if (window.getSelection()?.toString()) return
+    setOverview(true)
+  }
   return (
-    <tr data-testid={rowTestId} className={`border-t border-slate-700/60 align-top ${expanded ? 'bg-slate-700/30' : ''}`}>
+    <tr data-testid={rowTestId} onClick={onRowClick} title="Click for a quick look"
+      className={`cursor-pointer border-t border-slate-700/60 align-top transition-colors hover:bg-sky-900/25 ${expanded ? 'bg-slate-700/30' : ''}`}>
       <td className="w-8 py-1.5 pl-1 pr-1">
         {id != null && (
           <button type="button" onClick={onToggle} aria-expanded={expanded}
@@ -195,6 +205,7 @@ export default function LopLineRow({ line, ctx, expanded, onToggle }: {
       <td className="py-1.5 pr-1">
         <div className="flex flex-wrap justify-end gap-1">{actions}</div>
         <InlineError>{patch.error ?? mark.error}</InlineError>
+        {overview && <LopLineOverview line={line} onClose={() => setOverview(false)} />}
       </td>
     </tr>
   )
