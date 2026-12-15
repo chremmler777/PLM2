@@ -216,7 +216,7 @@ export default function ProjectToolStatusPage() {
                   <tbody>
                     {data.tools.map((r) => (
                       <tr key={r.tool_number} data-testid="tool-status-row"
-                        className={`border-t border-slate-700 align-top print:break-inside-avoid print:border-slate-300 print:text-black ${inHouse(r.location) ? 'text-slate-200' : 'text-slate-500 opacity-60'}`}>
+                        className={`border-t border-slate-700 align-top print:break-inside-avoid print:border-slate-300 print:text-black ${inHouse(r.location) ? 'text-slate-200' : 'text-slate-500 opacity-60'} ${inHouse(r.location) && r.stage !== 'full_handover' && !r.next_sampling && !samplingExempt(r.handover) ? 'bg-red-950/30 print:bg-red-50' : ''}`}>
                         <td className="px-3 py-2">
                           <div className="font-semibold tabular-nums">{r.tool_number}</div>
                           {r.tool_name && <div className="text-xs text-slate-400 print:text-slate-700">{r.tool_name}</div>}

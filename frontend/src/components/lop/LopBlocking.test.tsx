@@ -189,6 +189,10 @@ describe('tool location (TWOS)', () => {
     expect(marks).toHaveLength(1)
     expect(marks[0].textContent).toBe('not here yet')
     expect(marks[0].closest('tr')!.className).toContain('text-slate-500')
+    // a tool here without a sampling date gets a pale red line; the one not here does not
+    const rows = screen.getAllByTestId('pdb-tool-row')
+    expect(rows.filter((r) => r.className.includes('bg-red-950/30')).length).toBeGreaterThan(0)
+    expect(marks[0].closest('tr')!.className).not.toContain('bg-red-950/30')
   })
 })
 

@@ -435,7 +435,8 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                   if ((e.target as HTMLElement).closest('button, a, input, select, label')) return
                   if ((tool.open_topics ?? 0) > 0) openTopics(tool.tool_number, true)
                 }}
-                className={`h-8 border-t border-slate-700/50 transition-colors hover:bg-sky-900/25 ${here ? 'text-slate-200' : 'text-slate-500'} ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
+                data-missing-sampling={needsSampling(tool) && here ? 'true' : undefined}
+                className={`h-8 border-t border-slate-700/50 transition-colors hover:bg-sky-900/25 ${needsSampling(tool) && here ? 'bg-red-950/30' : ''} ${here ? 'text-slate-200' : 'text-slate-500'} ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
                 <td className="whitespace-nowrap py-1 pr-2 font-medium tabular-nums">
                   {needsSampling(tool) && here && (
                     <span title="Not A/A and no sampling planned" data-testid="pdb-tool-flag">
