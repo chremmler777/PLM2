@@ -188,7 +188,7 @@ describe('tool location (TWOS)', () => {
     const marks = screen.getAllByTestId('pdb-tool-not-here')
     expect(marks).toHaveLength(1)
     expect(marks[0].textContent).toBe('not here yet')
-    expect(marks[0].closest('tr')!.className).toContain('opacity-60')
+    expect(marks[0].closest('tr')!.className).toContain('text-slate-500')
   })
 })
 

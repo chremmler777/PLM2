@@ -55,11 +55,11 @@ describe('PdbStatusBox', () => {
     expect(within(rows[0]).getByTestId('pdb-book').getAttribute('href')).toBe('/pdb/schedule')
     expect(within(rows[2]).queryByTestId('pdb-tool-flag')).toBeNull()
     expect(within(rows[0]).getByRole('link', { name: '1' }).getAttribute('href')).toBe('/pdb/tools/1')
-    expect(within(rows[0]).getByTestId('pdb-next-sampling').className).toContain('text-red-300')
-    expect(rows[1].textContent).toContain('none planned · requested for week of Nov 16, no slot yet')
+    expect(within(rows[0]).getByTestId('pdb-next-sampling').innerHTML).toContain('text-red-300')
+    expect(rows[1].textContent).toContain('asked for wk of Nov 16')
     expect(within(rows[2]).getByTestId('pdb-next-sampling').textContent).toContain('Nov 17 · KM 900')
     expect(rows[2].textContent).toContain('not confirmed')
-    expect(within(rows[2]).getByTestId('pdb-next-sampling').className).not.toContain('text-red-300')
+    expect(within(rows[2]).getByTestId('pdb-next-sampling').innerHTML).not.toContain('text-red-300')
     expect(within(rows[3]).queryByTestId('pdb-next-sampling')).toBeNull()   // A/A needs none
     // hide A/A: the fourth tool goes, and the choice is kept
     fireEvent.click(screen.getByTestId('pdb-hide-aa'))
@@ -141,7 +141,7 @@ describe('PdbStatusBox', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0].textContent).toContain('227701')
     expect(rows[0].textContent).toContain('Backpanel LH')
-    expect(rows[0].textContent).toContain('1 escalated')
+    expect(rows[0].textContent).toContain('1 esc.')
     expect(rows[0].textContent).toContain('41 d')
     expect(rows[1].textContent).toContain('227702')
   })
@@ -191,7 +191,7 @@ describe('PdbStatusBox', () => {
     window.localStorage.setItem('plm2.lop.pdbBoxOpen', '1')
     const status = { tool_count: 1, funnel: {}, tools: [{ tool_number: '3345', ps: 'B', ts: 'B', open_topics: 0, sampling_requested_week: '2099-01-05' }] }
     render(<PdbStatusBox projectId={7} canRequest pdb={pdbResponse({ status, topics: [] })} />)
-    expect(screen.getByTestId('pdb-next-sampling').textContent).toContain('requested for week of')
+    expect(screen.getByTestId('pdb-next-sampling').textContent).toContain('asked for wk of')
     expect(screen.queryByTestId('pdb-request-sampling')).toBeNull()
   })
 })

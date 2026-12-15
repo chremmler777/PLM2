@@ -13,21 +13,43 @@ const T = {
     running: { technical: 'Technical handover running', full: 'Full handover running' },
     ready: { technical: 'Ready for technical handover', full: 'Ready for full handover' },
     blocked: { technical: 'Technical handover blocked', full: 'Full handover blocked' },
+    stage: { technical: 'Technical', full: 'Full' }, state: { running: 'running', ready: 'ready', blocked: 'blocked' },
     run: 'run', waiting: 'waiting on', blockers: (n: number) => `${n} blocker${n === 1 ? '' : 's'}`,
   },
   de: {
     running: { technical: 'Technische Uebergabe laeuft', full: 'Komplette Uebergabe laeuft' },
     ready: { technical: 'Bereit fuer technische Uebergabe', full: 'Bereit fuer komplette Uebergabe' },
     blocked: { technical: 'Technische Uebergabe blockiert', full: 'Komplette Uebergabe blockiert' },
+    stage: { technical: 'Technisch', full: 'Komplett' }, state: { running: 'laeuft', ready: 'bereit', blocked: 'blockiert' },
     run: 'Lauf', waiting: 'wartet auf', blockers: (n: number) => `${n} ${n === 1 ? 'Blocker' : 'Blocker'}`,
   },
 } as const
+
+/** PDB's gate sentences, said short (the full sentence stays in the tooltip). */
+export function shortBlocker(msg: string, lang: Lang = 'en'): string {
+  const de = lang === 'de'
+  let m: RegExpMatchArray | null
+  if ((m = msg.match(/^(\d+) open point\(s\) are past their due date/)))
+    return de ? `${m[1]} Punkt(e) ueberfaellig` : `${m[1]} open point${m[1] === '1' ? '' : 's'} overdue`
+  if ((m = msg.match(/^(\d+) open point\(s\) block/)))
+    return de ? `${m[1]} offene(r) Punkt(e)` : `${m[1]} open point${m[1] === '1' ? '' : 's'}`
+  if (/not confirmed in document control/.test(msg)) return de ? 'Prozessblatt nicht in Dokumentenlenkung' : 'sheet not in doc control'
+  if (/process sheet.*not released/i.test(msg)) return de ? 'Prozessblatt nicht freigegeben' : 'process sheet not released'
+  if (/released leading process sheet is for/.test(msg)) return de ? 'Prozessblatt fuer andere Maschine' : 'sheet is for another press'
+  if ((m = msg.match(/^(.+) rejected$/))) return de ? `${m[1]} abgelehnt` : `${m[1]} rejected`
+  if ((m = msg.match(/^(.+): answer past its deadline$/))) return de ? `${m[1]} Antwort ueberfaellig` : `${m[1]} answer overdue`
+  return msg
+}
 
 function day(iso: string, lang: Lang) {
   return lang === 'de' ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.` : shortDay(iso)
 }
 
-export default function HandoverCell({ h, lang = 'en' }: { h: PdbHandover | null | undefined; lang?: Lang }) {
+export default function HandoverCell({ h, lang = 'en', compact = false }: {
+  h: PdbHandover | null | undefined; lang?: Lang
+  /** One line (the LOP tool table): badge, then the short reasons; full text in the tooltip. */
+  compact?: boolean
+}) {
   if (!h) return null
   const t = T[lang]
   const blocked = h.blockers.length > 0
@@ -39,6 +61,20 @@ export default function HandoverCell({ h, lang = 'en' }: { h: PdbHandover | null
     ? [h.run_date ? `${t.run} ${day(h.run_date, lang)}` : null,
       h.waiting_on?.length ? `${t.waiting} ${h.waiting_on.join(', ')}` : null].filter(Boolean).join(' · ')
     : ''
+  const reasons = h.blockers.map((b) => shortBlocker(b, lang))
+  if (compact) {
+    const detail = blocked ? reasons.join(' · ') : sub
+    return (
+      <div data-testid="handover-cell" className="flex min-w-0 items-center gap-1.5"
+        title={[label, sub, ...h.blockers].filter(Boolean).join('\n')}>
+        <span className={`shrink-0 whitespace-nowrap rounded border px-1.5 text-[10px] font-medium ${tone}`}>
+          {t.stage[h.stage]}: {t.state[h.state]}
+        </span>
+        {detail && <span data-testid={blocked ? 'handover-blockers' : undefined}
+          className={`truncate text-[11px] ${blocked ? 'text-red-300' : 'text-slate-400'}`}>{detail}</span>}
+      </div>
+    )
+  }
   return (
     <div data-testid="handover-cell" className="min-w-[10rem]">
       <span className={`inline-block whitespace-nowrap rounded border px-1.5 text-[11px] font-medium print:border-slate-400 print:bg-transparent print:text-black ${tone}`}>
@@ -48,8 +84,8 @@ export default function HandoverCell({ h, lang = 'en' }: { h: PdbHandover | null
       {blocked && (
         <ul data-testid="handover-blockers" className="mt-0.5 list-disc pl-4 text-[11px] text-red-300 print:text-black"
           title={h.blockers.join('\n')}>
-          {h.blockers.slice(0, 2).map((b) => <li key={b} className="line-clamp-2">{b}</li>)}
-          {h.blockers.length > 2 && <li className="list-none">+ {t.blockers(h.blockers.length - 2)}</li>}
+          {reasons.slice(0, 3).map((b) => <li key={b}>{b}</li>)}
+          {h.blockers.length > 3 && <li className="list-none">+ {t.blockers(h.blockers.length - 3)}</li>}
         </ul>
       )}
     </div>

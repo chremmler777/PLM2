@@ -42,7 +42,9 @@ export function sortTools<T extends PdbTool>(tools: T[], sort: ToolSort, blockin
   const byNo = (a: T, b: T) => a.tool_number.localeCompare(b.tool_number, undefined, { numeric: true })
   if (sort === 'tool') return [...tools].sort(byNo)
   return [...tools].sort((a, b) =>
-    (letterRank(b.ps) + letterRank(b.ts)) - (letterRank(a.ps) + letterRank(a.ts))
+    Number(isAA(a)) - Number(isAA(b))                       // A/A at the bottom
+    || Number(!inHouse(a.status)) - Number(!inHouse(b.status)) // not here yet: below the tools we can work on
+    || (letterRank(b.ps) + letterRank(b.ts)) - (letterRank(a.ps) + letterRank(a.ts))
     || Number(needsSampling(b)) - Number(needsSampling(a))
     || blockingOf(b) - blockingOf(a)
     || byNo(a, b))
@@ -101,30 +103,28 @@ function NextSampling({ tool, onRequest }: { tool: PdbTool; onRequest?: () => vo
   const s = tool.next_sampling
   if (s) {
     return (
-      <span data-testid="pdb-next-sampling" className="tabular-nums text-slate-200">
+      <span data-testid="pdb-next-sampling" className="whitespace-nowrap tabular-nums text-slate-200">
         {shortDay(s.start_date)}
         {s.machine && <span className="text-slate-400">{` · ${s.machine}`}</span>}
-        {s.state !== 'confirmed' && <span className="ml-1.5 rounded bg-amber-900/50 px-1.5 text-[11px] text-amber-200">not confirmed</span>}
+        {s.state !== 'confirmed' && <span className="ml-1.5 rounded bg-amber-900/50 px-1 text-[10px] text-amber-200">not confirmed</span>}
       </span>
     )
   }
-  if (isAA(tool)) return <span className="text-slate-500">-</span>
+  if (isAA(tool)) return <span className="text-slate-600">-</span>
   return (
-    <span data-testid="pdb-next-sampling" className="font-medium text-red-300">
-      <Flag aria-hidden="true" size={12} className="mr-1 inline-block fill-red-400 align-[-1px]" />
-      none planned
-      {tool.sampling_requested_week && (
-        <span className="font-normal">{` · requested for week of ${shortDay(tool.sampling_requested_week)}, no slot yet`}</span>
-      )}
+    <span data-testid="pdb-next-sampling" className="flex items-center gap-2 whitespace-nowrap">
+      <span className={inHouse(tool.status) ? 'font-medium text-red-300' : 'text-slate-500'}>
+        {tool.sampling_requested_week ? `asked for wk of ${shortDay(tool.sampling_requested_week)}` : 'none planned'}
+      </span>
       {!tool.sampling_requested_week && onRequest && (
         <button type="button" data-testid="pdb-request-sampling" onClick={onRequest}
           title="Tell PDB Scheduling that this tool needs a sampling slot"
-          className="ml-2 rounded border border-red-400/70 px-1.5 py-0.5 text-[11px] font-medium text-red-100 hover:bg-red-900/40">
-          Flag for planning
+          className="rounded border border-slate-600 px-1.5 text-[10px] font-medium text-slate-200 hover:border-red-400 hover:text-red-100">
+          Flag
         </button>
       )}
-      <a data-testid="pdb-book" href={PDB_SCHEDULE_URL} target="_blank" rel="noreferrer"
-        className={`ml-2 font-normal text-violet-300 hover:text-violet-200 ${linkCls}`}>Book in PDB ↗</a>
+      <a data-testid="pdb-book" href={PDB_SCHEDULE_URL} target="_blank" rel="noreferrer" title="Book a sampling slot in PDB"
+        className={`text-[10px] text-violet-300 hover:text-violet-200 ${linkCls}`}>Book ↗</a>
     </span>
   )
 }
@@ -261,11 +261,11 @@ function TopicsDialog({ projectId, pdb, tool, onClose, unfold = false }: {
             return (
               <tbody key={part} data-testid={`pdb-topics-part-${part}`}
                 className={part === 'blocking'
-                  ? 'bg-red-950/40 [&>tr>td:first-child]:border-l-4 [&>tr>td:first-child]:border-red-500 [&>tr>td:first-child]:pl-2'
+                  ? 'bg-red-950/35 ring-1 ring-inset ring-red-900/70 [&>tr>td:first-child]:pl-2'
                   : 'text-slate-400 [&_td]:text-slate-400'}>
                 <tr>
                   <td colSpan={tool == null ? 6 : 5} className={part === 'blocking'
-                    ? 'pb-1.5 pt-2.5 text-sm font-bold uppercase tracking-wide text-red-200'
+                    ? 'pb-1.5 pt-2.5 text-sm font-semibold text-red-200'
                     : `pb-1 text-xs font-semibold text-slate-300 ${part === 'not_blocking' ? 'border-t-2 border-slate-500 pt-6' : 'pt-4'}`}>
                     {BLOCKING_LABEL[part]} ({n})
                     {part === 'blocking' && n > 0 && <span className="ml-2 text-xs font-normal normal-case tracking-normal text-red-300">these hold the next status step</span>}
@@ -394,7 +394,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
             {(['status', 'tool'] as const).map((k) => (
               <button key={k} type="button" data-testid={`pdb-tool-sort-${k}`} aria-pressed={toolSort === k}
                 onClick={() => setToolSort(k)}
-                title={k === 'status' ? 'Worst first: C/C and missing sampling dates on top, A/A at the bottom' : 'By tool number'}
+                title={k === 'status' ? 'Worst first: C/C and missing sampling dates on top; tools not here yet and A/A at the bottom' : 'By tool number'}
                 className={`rounded border px-1.5 py-0.5 ${toolSort === k ? 'border-sky-500 bg-sky-900/40 text-sky-100' : 'border-slate-600 text-slate-300 hover:bg-slate-700/50'}`}>
                 {k === 'status' ? 'Status' : 'Tool no.'}
               </button>
@@ -403,32 +403,39 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
           {hiddenAA > 0 && <span className="text-slate-400">{hiddenAA} hidden</span>}
         </div>
         {shown.length === 0 ? <Note>Every tool is A/A.</Note> : (
-        <table className="mt-1 w-full text-xs">
+        <table className="mt-1 w-full table-fixed text-xs">
+          <colgroup>
+            <col className="w-[4.5rem]" /><col /><col className="w-[4.25rem]" />
+            <col className="w-[5.75rem]" /><col className="w-[4.5rem]" /><col className="w-[3.5rem]" />
+            <col className="w-[30%]" /><col className="w-[17rem]" />
+          </colgroup>
           <thead>
-            <tr className="text-left text-[11px] text-slate-400">
-              <th className="py-1 pr-3 font-medium">Tool</th>
-              <th className="py-1 pr-3 font-medium">Part</th>
-              <th className="py-1 pr-3 font-medium">Process</th>
-              <th className="py-1 pr-3 font-medium">Tool status</th>
-              <th className="py-1 pr-3 font-medium">Next sampling</th>
-              <th className="py-1 pr-3 font-medium" title="From PDB: a running handover and who it waits on, or whether the next one may start and what blocks it">Handover</th>
-              <th className="py-1 pr-3 font-medium" title="Open PDB topics that hold the next status step (no placeholders, nothing committed to a date)">Blocking topics</th>
-              <th className="py-1 pr-3 font-medium" title="Open PDB topics that do not hold the next status step: committed to a date, or template placeholders nobody filled">Not blocking</th>
-              <th className="py-1 font-medium">Oldest</th>
+            <tr className="border-b border-slate-700 text-left text-[11px] font-medium text-slate-400">
+              <th scope="col" className="py-1.5 pr-2 font-medium">Tool</th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">Part</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium" title="Process status / tool status, as PDB stores them">PS / TS</th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium" title="Open PDB topics that hold the next status step (no placeholders, nothing committed to a date)">Blocking</th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium" title="Open PDB topics that do not hold the next status step: committed to a date, or template placeholders nobody filled">Not blocking</th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-medium" title="Age of the oldest blocking topic">Oldest</th>
+              <th scope="col" className="py-1.5 pr-3 font-medium" title="From PDB: a running handover and who it waits on, or whether the next one may start and what blocks it">Handover</th>
+              <th scope="col" className="py-1.5 font-medium">Next sampling</th>
             </tr>
           </thead>
           <tbody>
-            {toolRows(sortTools(shown, toolSort, (t) => pdb.topics.filter((x) => x.tool_number === t.tool_number && x.blocking && !x.placeholder).length), pdb.topics).map(({ tool, blocking, escalated: esc, oldest }) => (
+            {toolRows(sortTools(shown, toolSort, (t) => pdb.topics.filter((x) => x.tool_number === t.tool_number && x.blocking && !x.placeholder).length), pdb.topics).map(({ tool, blocking, escalated: esc, oldest }) => {
+              const notBlocking = Math.max(0, (tool.open_topics ?? 0) - blocking)
+              const here = inHouse(tool.status)
+              return (
               <tr key={tool.tool_number} data-testid="pdb-tool-row" title="Click for what is open on this tool"
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest('button, a, input, select, label')) return
                   if ((tool.open_topics ?? 0) > 0) openTopics(tool.tool_number, true)
                 }}
-                className={`border-t border-slate-700/60 transition-colors hover:bg-sky-900/25 ${inHouse(tool.status) ? 'text-slate-200' : 'text-slate-500 opacity-60 hover:opacity-100'} ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
-                <td className="py-1 pr-3 font-medium tabular-nums whitespace-nowrap">
-                  {needsSampling(tool) && (
+                className={`h-8 border-t border-slate-700/50 transition-colors hover:bg-sky-900/25 ${here ? 'text-slate-200' : 'text-slate-500'} ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
+                <td className="whitespace-nowrap py-1 pr-2 font-medium tabular-nums">
+                  {needsSampling(tool) && here && (
                     <span title="Not A/A and no sampling planned" data-testid="pdb-tool-flag">
-                      <Flag aria-hidden="true" size={12} className="mr-1 inline-block fill-red-400 text-red-400 align-[-1px]" />
+                      <Flag aria-hidden="true" size={11} className="mr-1 inline-block fill-red-400 text-red-400 align-[-1px]" />
                       <span className="sr-only">No sampling planned. </span>
                     </span>
                   )}
@@ -436,43 +443,47 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                     className={`hover:text-violet-200 ${linkCls}`}>{tool.tool_number}</a>
                 </td>
                 <td className="py-1 pr-3">
-                  {tool.tool_name ?? ''}
-                  {notHereLabel(tool.status) && (
-                    <span data-testid="pdb-tool-not-here" title="Location from TWOS: the tool is not at KTX"
-                      className="ml-1.5 whitespace-nowrap rounded border border-slate-500 px-1 text-[10px] text-slate-300">{notHereLabel(tool.status)}</span>
-                  )}
-                  {awayLabel(tool) && (
-                    <span data-testid="pdb-tool-away" title={`Ours, at an outside shop${tool.away_since ? ` since ${shortDay(tool.away_since)}` : ''} (TWOS)`}
-                      className="ml-1.5 whitespace-nowrap rounded border border-amber-700 px-1 text-[10px] text-amber-200">{awayLabel(tool)}</span>
-                  )}
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate" title={tool.tool_name ?? ''}>{tool.tool_name ?? ''}</span>
+                    {notHereLabel(tool.status) && (
+                      <span data-testid="pdb-tool-not-here" title="Location from TWOS: the tool is not at KTX yet"
+                        className="shrink-0 whitespace-nowrap rounded border border-slate-600 px-1 text-[10px] text-slate-400">{notHereLabel(tool.status)}</span>
+                    )}
+                    {awayLabel(tool) && (
+                      <span data-testid="pdb-tool-away" title={`Ours, at an outside shop${tool.away_since ? ` since ${shortDay(tool.away_since)}` : ''} (TWOS)`}
+                        className="shrink-0 whitespace-nowrap rounded border border-amber-700/80 px-1 text-[10px] text-amber-200">{awayLabel(tool)}</span>
+                    )}
+                  </div>
                 </td>
-                <td className="py-1 pr-3"><Letter value={tool.ps} label="Process status" /></td>
-                <td className="py-1 pr-3"><Letter value={tool.ts} label="Tool status" /></td>
-                <td className="py-1 pr-3"><NextSampling tool={tool}
-                  onRequest={canRequest && projectId != null ? () => setRequestFor(tool) : undefined} /></td>
-                <td className="py-1 pr-3"><HandoverCell h={tool.handover} /></td>
-                <td className="py-1 pr-3 tabular-nums">
-                  {(tool.open_topics ?? 0) > 0 ? (
+                <td className="whitespace-nowrap py-1 pr-2">
+                  <Letter value={tool.ps} label="Process status" /><span className="mx-0.5 text-slate-600">/</span><Letter value={tool.ts} label="Tool status" />
+                </td>
+                <td className="whitespace-nowrap py-1 pr-3 text-right tabular-nums">
+                  {esc > 0 && <span className="mr-1.5 rounded bg-red-900/60 px-1 text-[10px] text-red-200" title={`${esc} escalated`}>{esc} esc.</span>}
+                  {blocking > 0 ? (
                     <button type="button" data-testid="pdb-tool-topics" title="Show what is open on this tool"
                       onClick={() => openTopics(tool.tool_number)}
-                      className="rounded px-1 text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
+                      className="rounded px-1 font-semibold text-red-200 underline decoration-dotted underline-offset-2 hover:text-red-100">
                       {blocking}
                     </button>
-                  ) : 0}
-                  {esc > 0 && <span className="ml-1.5 rounded bg-red-900/50 px-1.5 text-[11px] text-red-200">{esc} escalated</span>}
+                  ) : <span className="px-1 text-slate-600">0</span>}
                 </td>
-                <td data-testid="pdb-tool-not-blocking" className="py-1 pr-3 tabular-nums text-slate-400">
-                  {(tool.open_topics ?? 0) - blocking > 0 ? (
+                <td data-testid="pdb-tool-not-blocking" className="whitespace-nowrap py-1 pr-3 text-right tabular-nums">
+                  {notBlocking > 0 ? (
                     <button type="button" data-testid="pdb-tool-not-blocking-open" title="Show what is open but not blocking on this tool"
                       onClick={() => openTopics(tool.tool_number, true)}
                       className="rounded px-1 text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
-                      {(tool.open_topics ?? 0) - blocking}
+                      {notBlocking}
                     </button>
-                  ) : 0}
+                  ) : <span className="px-1 text-slate-600">0</span>}
                 </td>
-                <td className="py-1 tabular-nums text-slate-300">{oldest != null ? `${oldest} d` : ''}</td>
+                <td className="whitespace-nowrap py-1 pr-4 text-right tabular-nums text-slate-300">{oldest != null ? `${oldest} d` : ''}</td>
+                <td className="py-1 pr-3"><HandoverCell h={tool.handover} compact /></td>
+                <td className="py-1"><NextSampling tool={tool}
+                  onRequest={canRequest && projectId != null && here ? () => setRequestFor(tool) : undefined} /></td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
         )}
