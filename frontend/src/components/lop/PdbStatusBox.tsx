@@ -368,6 +368,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
               <th className="py-1 pr-3 font-medium">Tool status</th>
               <th className="py-1 pr-3 font-medium">Next sampling</th>
               <th className="py-1 pr-3 font-medium" title="Open PDB topics that hold the next status step (no placeholders, nothing committed to a date)">Blocking topics</th>
+              <th className="py-1 pr-3 font-medium" title="Open PDB topics that do not hold the next status step: committed to a date, or template placeholders nobody filled">Not blocking</th>
               <th className="py-1 font-medium">Oldest</th>
             </tr>
           </thead>
@@ -398,6 +399,9 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                     </button>
                   ) : 0}
                   {esc > 0 && <span className="ml-1.5 rounded bg-red-900/50 px-1.5 text-[11px] text-red-200">{esc} escalated</span>}
+                </td>
+                <td data-testid="pdb-tool-not-blocking" className="py-1 pr-3 tabular-nums text-slate-400">
+                  {Math.max(0, (tool.open_topics ?? 0) - blocking)}
                 </td>
                 <td className="py-1 tabular-nums text-slate-300">{oldest != null ? `${oldest} d` : ''}</td>
               </tr>
