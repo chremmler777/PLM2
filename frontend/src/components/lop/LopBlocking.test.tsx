@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import LopPanel from './LopPanel'
 import PdbStatusBox, { sortTools } from './PdbStatusBox'
 import { lopLine, lopProject, pdbResponse, pdbTopic } from './lop.fixtures'
-import { blockingKind, notBlockingReason, splitBlocking } from '../../lib/lop'
+import { blockingKind, inHouse, notBlockingReason, notHereLabel, splitBlocking } from '../../lib/lop'
 import type { LopProjectResponse, PdbResponse, PdbTool } from '../../types/lop'
 
 const clientMocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() }))
@@ -163,5 +163,27 @@ describe('PdbStatusBox blocking', () => {
     const tools = [t('3350', 'A', 'A'), t('3348', 'B', 'B'), t('3360', 'C', 'C'), t('3349', 'B', 'B', false), t('3351', null, null)]
     expect(sortTools(tools, 'status').map((x) => x.tool_number)).toEqual(['3351', '3360', '3349', '3348', '3350'])
     expect(sortTools(tools, 'tool').map((x) => x.tool_number)).toEqual(['3348', '3349', '3350', '3351', '3360'])
+  })
+})
+
+describe('tool location (TWOS)', () => {
+  it('in house unless TWOS says incoming or out for repair', () => {
+    expect([inHouse(null), inHouse('in_production'), inHouse('ready'), inHouse('incoming'), inHouse('external_repair')])
+      .toEqual([true, true, true, false, false])
+    expect(notHereLabel('incoming')).toBe('not here yet')
+    expect(notHereLabel('external_repair', 'de')).toBe('extern in Reparatur')
+    expect(notHereLabel('in_production')).toBeNull()
+  })
+
+  it('greys out and marks a tool that is not here', () => {
+    window.localStorage.clear()
+    const base = pdbResponse()
+    const tools = base.status!.tools.map((t) => (t.tool_number === '227702' ? { ...t, status: 'incoming' } : t))
+    render(<QueryClientProvider client={new QueryClient()}><PdbStatusBox pdb={{ ...base, status: { ...base.status!, tools } }} /></QueryClientProvider>)
+    fireEvent.click(screen.getByTestId('pdb-box-toggle'))
+    const marks = screen.getAllByTestId('pdb-tool-not-here')
+    expect(marks).toHaveLength(1)
+    expect(marks[0].textContent).toBe('not here yet')
+    expect(marks[0].closest('tr')!.className).toContain('opacity-60')
   })
 })

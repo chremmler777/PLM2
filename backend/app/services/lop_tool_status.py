@@ -165,6 +165,8 @@ def tool_rows(status: dict, topics: list[dict], lines: list[dict]) -> list[dict]
         c = counts.get(number, {"blocking": 0, "not_blocking": 0, "placeholder": 0, "escalated_blocking": 0})
         rows.append({
             "tool_number": number, "tool_name": tool.get("tool_name"),
+            # TWOS location: in_production / ready = in house, incoming = not arrived, external_repair = out
+            "location": tool.get("status"),
             "ps": _letter(tool.get("ps")), "ts": _letter(tool.get("ts")),
             "stage": stage, "meaning": {"de": STAGES[stage][1], "en": STAGES[stage][2]},
             **c,

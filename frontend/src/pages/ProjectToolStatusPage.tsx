@@ -15,7 +15,7 @@ import { lopApi, lopKeys } from '../api/lop'
 import { InlineError } from '../components/lop/lopUi'
 import { lopErrorMessage } from '../components/lop/useLopWrite'
 import { btnSm } from '../components/common/buttonStyles'
-import { shortDay } from '../lib/lop'
+import { inHouse, notHereLabel, shortDay } from '../lib/lop'
 import type { ToolStage, ToolStatusRow } from '../types/lop'
 
 export type Lang = 'de' | 'en'
@@ -214,10 +214,14 @@ export default function ProjectToolStatusPage() {
                   <tbody>
                     {data.tools.map((r) => (
                       <tr key={r.tool_number} data-testid="tool-status-row"
-                        className="border-t border-slate-700 align-top text-slate-200 print:break-inside-avoid print:border-slate-300 print:text-black">
+                        className={`border-t border-slate-700 align-top print:break-inside-avoid print:border-slate-300 print:text-black ${inHouse(r.location) ? 'text-slate-200' : 'text-slate-500 opacity-60'}`}>
                         <td className="px-3 py-2">
                           <div className="font-semibold tabular-nums">{r.tool_number}</div>
                           {r.tool_name && <div className="text-xs text-slate-400 print:text-slate-700">{r.tool_name}</div>}
+                          {notHereLabel(r.location, lang) && (
+                            <span data-testid="tool-status-not-here"
+                              className="mt-0.5 inline-block rounded border border-slate-500 px-1 text-[10px] text-slate-300 print:text-slate-700">{notHereLabel(r.location, lang)}</span>
+                          )}
                         </td>
                         <td className="px-2 py-2 text-center"><Letter v={r.ps} /></td>
                         <td className="px-2 py-2 text-center"><Letter v={r.ts} /></td>

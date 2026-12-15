@@ -13,7 +13,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Flag } from 'lucide-react'
 import { lopApi, lopKeys } from '../../api/lop'
 import Dialog from '../common/Dialog'
-import { BLOCKING_LABEL, PDB_SCHEDULE_URL, escalationLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, shortDay, splitBlocking } from '../../lib/lop'
+import { BLOCKING_LABEL, PDB_SCHEDULE_URL, escalationLabel, inHouse, notHereLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, shortDay, splitBlocking } from '../../lib/lop'
 import type { LopLine, PdbResponse, PdbTool, PdbTopicCounts } from '../../types/lop'
 import RequestSamplingDialog from './RequestSamplingDialog'
 
@@ -416,7 +416,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                   if ((e.target as HTMLElement).closest('button, a, input, select, label')) return
                   if ((tool.open_topics ?? 0) > 0) openTopics(tool.tool_number, true)
                 }}
-                className={`border-t border-slate-700/60 text-slate-200 transition-colors hover:bg-sky-900/25 ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
+                className={`border-t border-slate-700/60 transition-colors hover:bg-sky-900/25 ${inHouse(tool.status) ? 'text-slate-200' : 'text-slate-500 opacity-60 hover:opacity-100'} ${(tool.open_topics ?? 0) > 0 ? 'cursor-pointer' : ''}`}>
                 <td className="py-1 pr-3 font-medium tabular-nums whitespace-nowrap">
                   {needsSampling(tool) && (
                     <span title="Not A/A and no sampling planned" data-testid="pdb-tool-flag">
@@ -427,7 +427,13 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                   <a href={pdbToolUrl(tool.tool_number)} target="_blank" rel="noreferrer" title="Open the tool in PDB"
                     className={`hover:text-violet-200 ${linkCls}`}>{tool.tool_number}</a>
                 </td>
-                <td className="py-1 pr-3">{tool.tool_name ?? ''}</td>
+                <td className="py-1 pr-3">
+                  {tool.tool_name ?? ''}
+                  {notHereLabel(tool.status) && (
+                    <span data-testid="pdb-tool-not-here" title="Location from TWOS: the tool is not at KTX"
+                      className="ml-1.5 whitespace-nowrap rounded border border-slate-500 px-1 text-[10px] text-slate-300">{notHereLabel(tool.status)}</span>
+                  )}
+                </td>
                 <td className="py-1 pr-3"><Letter value={tool.ps} label="Process status" /></td>
                 <td className="py-1 pr-3"><Letter value={tool.ts} label="Tool status" /></td>
                 <td className="py-1 pr-3"><NextSampling tool={tool}

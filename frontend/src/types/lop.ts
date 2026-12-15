@@ -132,6 +132,8 @@ export interface PdbTool {
   ts?: string | null
   es?: string | null
   open_topics?: number
+  /** TWOS location: in_production / ready = in house, incoming = not arrived yet, external_repair = out. */
+  status?: string | null
   /** The next sampling on PDB's calendar that has not ended (never a cancelled one). */
   next_sampling?: PdbNextSampling | null
   /** Monday of the week of an open sampling wish that has no slot yet. */
@@ -201,6 +203,8 @@ export interface ToolStatusRow {
   next_blocking: ToolBlockingPoint | null
   next_sampling: PdbNextSampling | null
   sampling_requested_week: string | null
+  /** TWOS location, as PdbTool.status. */
+  location?: string | null
 }
 
 export interface ToolStatusLegend {

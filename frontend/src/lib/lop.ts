@@ -200,3 +200,16 @@ export function notBlockingReason(line: Pick<LopLine, 'kind' | 'committed_until'
   if (line.pdb_handover_impact === 'committed') return 'committed to a date'
   return null
 }
+
+/** TWOS location: is the tool at KTX? Unknown counts as in house (older feeds send nothing). */
+export function inHouse(location: string | null | undefined): boolean {
+  return !location || location === 'in_production' || location === 'ready'
+}
+
+/** Why a tool is not here, in words; null when it is in house. */
+export function notHereLabel(location: string | null | undefined, lang: 'de' | 'en' = 'en'): string | null {
+  if (inHouse(location)) return null
+  if (location === 'incoming') return lang === 'de' ? 'noch nicht im Haus' : 'not here yet'
+  if (location === 'external_repair') return lang === 'de' ? 'extern in Reparatur' : 'out for repair'
+  return lang === 'de' ? 'nicht im Haus' : 'not in house'
+}
