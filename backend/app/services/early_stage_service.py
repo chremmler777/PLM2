@@ -312,8 +312,11 @@ class EarlyStageService:
             if change.customer_relevant:
                 if change.customer_response != "accepted":
                     return "Customer has not accepted the offer"
-                if change.pm_signed_by is None or change.quality_signed_by is None:
-                    return "Both PM and Quality sign-off are required"
+                from app.services import cm_switches
+                if not cm_switches.signatures_complete(change):
+                    return ("Both PM and Quality sign-off are required"
+                            if cm_switches.QUALITY_SIGNOFF_REQUIRED
+                            else "The PM sign-off is required")
                 if change.status == "costing":
                     return "Customer-relevant changes must go through the quote"
             elif change.internal_approved_at is None:

@@ -115,7 +115,7 @@ const STAGES: Stage[] = [
     sub: 'Versions, what changed, 30-day validity',
     task: 'tasks: customer_response · offer_expiring · sign_off · scope_change_decide · costing_update · revise_offer · start_at_risk_quality / _approve',
     responsible: 'Sales; Management (sees prices) is the department that OKs price drops and Absorb',
-    artifacts: 'offer versions with diff; negotiation rounds per version; customer answer with evidence (PO / filed customer mail); PM and Quality sign-off bound to the accepted version; scope change cards',
+    artifacts: 'offer versions with diff; negotiation rounds per version; customer answer with evidence (PO / filed customer mail); PM sign-off bound to the accepted version (Quality optional); scope change cards',
     what: 'Negotiation rounds are logged against an offer version; a new version records what changed, clears the customer\'s yes to the earlier one and withdraws the PM sign-off (Quality only on a technical change). Each sent version is valid 30 days from customer receipt. Customer answer, with evidence: declined (the customer\'s reference) rejects the change and Sales sends the rejection letter; still talking names the next contact; accepted needs the PO or a filed customer mail, "PO matches vN exactly?" and the confirmed total, and enters the release deadline. A lower total than the version before needs a reason and the OK of Project Management or Management. Approval follows on its own on the last of acceptance and the two sign-offs (two people). A scope change (Sales: "Customer wants to add or change something", a PO that differs) is a card: the lead accepts or refuses, the departments re-cost, Sales revises the offer; an open card holds the approval. Urgent changes may start at risk: the customer\'s go-ahead, Quality\'s line of risks, a Project Management member approves; the price stays open until the customer accepts or it is absorbed.',
   },
   {
@@ -145,7 +145,7 @@ const STAGES: Stage[] = [
     key: 'released', name: 'Released', badge: 'PM', state: 'built',
     sub: 'Summary, then closed', responsible: 'PM',
     artifacts: 'release; summary plan vs actual; P&L offer vs doing; closure',
-    what: 'Released once no check failed and no validation issue is open (hard, the only exit a concession) and PM and Quality signed the latest offer sent (hard), no Assumed customer answer is still unconfirmed (hard, the confirmer records the customer\'s answer; our team\'s and a supplier\'s assumptions are only listed), and once every check is answered, every impacted revision went through its check workflow, the checklist is complete (each row answered by its department, PM or the lead only for a department with no member here; the customer\'s approval names its PSW / ISIR, on a customer change its waiver the customer\'s mail), no newer index is pending, the lessons step is done and no plan deviation is open (soft, each an override of its own rule). The summary compares the plan with what happened and the offer with the actual P&L. The PM closes the change; while a price is open the close waits (hard) until the customer accepts or the money is absorbed with the OK of Project Management or Management. An internal change closes with what it achieved beside its target (soft). Closing tells the Sales contact (internal: the lead) and Process when it was on the change; a concession in force shows in the header.',
+    what: 'Released once no check failed and no validation issue is open (hard, the only exit a concession) and PM signed the latest offer sent (hard), no Assumed customer answer is still unconfirmed (hard, the confirmer records the customer\'s answer; our team\'s and a supplier\'s assumptions are only listed), and once every check is answered, every impacted revision went through its check workflow, the checklist is complete (each row answered by its department, PM or the lead only for a department with no member here; the customer\'s approval names its PSW / ISIR, on a customer change its waiver the customer\'s mail), no newer index is pending, the lessons step is done and no plan deviation is open (soft, each an override of its own rule). The summary compares the plan with what happened and the offer with the actual P&L. The PM closes the change; while a price is open the close waits (hard) until the customer accepts or the money is absorbed with the OK of Project Management or Management. An internal change closes with what it achieved beside its target (soft). Closing tells the Sales contact (internal: the lead) and Process when it was on the change; a concession in force shows in the header.',
   },
 ]
 
@@ -752,7 +752,7 @@ function Flowchart({ expanded, onToggle }: { expanded: boolean; onToggle: () => 
         {spine(Y.costGate, GH, Y.quoting, 'costgate-quoting', 'Close costing (PM, Sales, lead), costing finalized')}
         {spine(Y.quoting, NH, Y.quoted, 'quoting-quoted', 'offer v1 sent (auto)')}
         {spine(Y.quoted, NH, Y.fork, 'quoted-fork')}
-        {spine(Y.fork, DH, Y.approved, 'fork-approved', 'accepted with evidence + PM and Quality sign-off (two people), approved on its own (hard); or start at risk (urgent)')}
+        {spine(Y.fork, DH, Y.approved, 'fork-approved', 'accepted with evidence + PM sign-off, approved on its own (hard); or start at risk (urgent)')}
         {spine(Y.approved, NH, Y.confirm, 'approved-confirm')}
         {spine(Y.confirm, DH, Y.timingGate, 'confirm-timinggate', 'all teams confirmed at this revision')}
         {spine(Y.timingGate, GH, Y.implGate, 'timinggate-implgate', 'baseline set')}
@@ -1003,7 +1003,7 @@ function Flowchart({ expanded, onToggle }: { expanded: boolean; onToggle: () => 
           name="Lessons learned" sub="at least one lesson, or a reason for none"
           task="task: lessons_step" testId="procmap-node-lessons" />
         <Gate y={Y.releaseGate} x={WIDE_X} w={WIDE_W} h={GH2}
-          name="Release gate | hard: no failed check, no open issue, PM + Quality signed the latest offer | soft: checks answered, revisions checked, checklist, lessons, plan deviations"
+          name="Release gate | hard: no failed check, no open issue, PM signed the latest offer | soft: checks answered, revisions checked, checklist, lessons, plan deviations"
           testId="procmap-gate-release" />
 
         {/* The issue under RELEASE_V2 (A6-12): a FAIL raises VI-n by itself;

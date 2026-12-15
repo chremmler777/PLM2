@@ -634,7 +634,7 @@ export default function ChangeDetailPage() {
       // not Quality is still let through once PM is the only side left open.
       case 'signoff': return (((!change.pm_signed_by || signoffOwed(change, 'pm')) && canSignPm)
         || ((!change.quality_signed_by || signoffOwed(change, 'quality')) && canSignQuality))
-        ? null : 'Needs the Project Manager and Quality';
+        ? null : 'Needs the Project Manager';
       case 'internal-approval': return canApproveInternalCosts ? null
         : t('internal.approvedBy').replace('{who}', stage?.internal_approvers || t('internal.approverFallback'));
       case 'validate-timing': {

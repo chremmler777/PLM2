@@ -1156,7 +1156,7 @@ describe('ChangeDetailPage needs("signoff") gates only the missing side (finding
     } as never)
     vi.mocked(changesApi.myActions).mockResolvedValue({ actions: [], memberships: [5] } as never)
     wrap('/changes/1')
-    expect((await screen.findByTestId('needs-signoff')).textContent).toBe('Needs the Project Manager and Quality')
+    expect((await screen.findByTestId('needs-signoff')).textContent).toBe('Needs the Project Manager')
   })
 })
 

@@ -321,8 +321,8 @@ export const flowChapter: ContentChapter = {
         {
           p:
             'The customer accepts a sent version; an expired one only with an "Override reason". ' +
-            'With the "PM sign-off" and the ' +
-            '"Quality sign-off" from two different people, the change is approved. The release ' +
+            'With the "PM sign-off" the change is approved (a "Quality sign-off" is optional and ' +
+            'holds nothing). The release ' +
             'deadline is set at acceptance.',
         },
       ],

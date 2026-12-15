@@ -53,8 +53,9 @@ def refusal(change: ChangeRequest) -> Optional[str]:
                 f"customer's yes; this change is '{change.status}'")
     if change.customer_response == "accepted":
         # R5: the next step and its owner, not "the normal way"
-        missing = [n for n, by in (("PM", change.pm_signed_by),
-                                   ("Quality", change.quality_signed_by)) if by is None]
+        missing = [n for n, side, by in (("PM", "pm", change.pm_signed_by),
+                                         ("Quality", "quality", change.quality_signed_by))
+                   if by is None and side in cm_switches.signoff_sides()]
         return ("The customer accepted: approval follows on its own once "
                 + (" and ".join(missing) + " sign" if missing else
                    "nothing else holds it (Next step)"))

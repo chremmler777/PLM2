@@ -232,14 +232,14 @@ export const HANDOUTS: Handout[] = [
     title: 'Quality',
     audience: 'Quality',
     chapter: '07',
-    job: 'the second pair of eyes. No customer change is approved without a Quality sign-off, and you see the full record of every change.',
+    job: 'the second pair of eyes. You may sign a customer change (optional, it never holds approval), and you see the full record of every change.',
     blocks: [
       {
         h2: 'Where you act',
         table: {
           head: ['When', 'You', 'Where'],
           rows: [
-            ['Quoted, customer accepted', '"Quality sign-off" (a different person from the PM sign-off): you confirm the process record, not the prices, which you do not see (on purpose)', '"Offer"'],
+            ['Quoted, customer accepted', 'Optional "Quality sign-off" (a different person from the PM sign-off): you confirm the process record, not the prices, which you do not see (on purpose)', '"Offer"'],
             ['Any stage', 'Read the D1 master data and gates ("Feasibility", "Budget", "Release") and the full history', '"D1", "Audit" (Governance group)'],
             ['In Assessment', 'Only if routed at scoping: answer the checklist, "Dimensional risk" and "Visual risk" first', '"Assessments"'],
             ['Validation', 'Watch the validation issues; read the release checklist (Quality owns no row: PPAP, control plan, surface and technical quality and measurements are APQP\'s); "+ Add lesson"', '"Release"'],
@@ -251,7 +251,7 @@ export const HANDOUTS: Handout[] = [
         h2: 'Rules to remember',
         points: [
           ['"PM and Quality sign-off must be different users".', ''],
-          ['Approval needs three things:', 'the customer\'s acceptance, the PM sign-off, the Quality sign-off.'],
+          ['Approval needs two things:', 'the customer\'s acceptance and the PM sign-off. The Quality sign-off is optional.'],
           ['The audit trail cannot be edited.', 'It is the answer to "who decided, and why".'],
           ['No release with an open validation issue.', 'A FAIL gives you "Fix VI-n": who fixes, the retest date. You request and decide a concession (customer: once Sales filed the mail; internal: not for shipment), for a quantity or until a date; no admin can.'],
           ['A signature is for one offer version.', 'After a newer version or a supplement, "Sign again for vN".'],

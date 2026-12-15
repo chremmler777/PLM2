@@ -998,6 +998,7 @@ class ChangeService:
             ("pm", change.pm_signed_by, change.pm_signed_offer_id),
             ("quality", change.quality_signed_by, change.quality_signed_offer_id))
             if by is None or (latest is not None and oid != latest.id)]
+        sides = [s for s in sides if s in cm_switches.signoff_sides()]
         if ("quality" in sides and change.quality_signed_by is not None
                 and latest is not None and change.quality_signed_offer_id is not None
                 and await ChangeService._same_technical_offer(
@@ -1899,7 +1900,7 @@ class ChangeService:
             else:
                 sides, latest = [s for s, by in (("pm", change.pm_signed_by),
                                                  ("quality", change.quality_signed_by))
-                                 if by is None], None
+                                 if by is None and s in cm_switches.signoff_sides()], None
             for side in sides:
                 add(f"{side}_signoff", "hard", exits=["sign"], sides=[side],
                     detail=f"v{latest.version}" if latest is not None else None)
@@ -2662,8 +2663,11 @@ class ChangeService:
             if change.customer_relevant:
                 if change.customer_response != "accepted":
                     raise ChangeError("Customer has not accepted the offer")
-                if change.pm_signed_by is None or change.quality_signed_by is None:
-                    raise ChangeError("Both PM and Quality sign-off are required")
+                if not cm_switches.signatures_complete(change):
+                    raise ChangeError(
+                        "Both PM and Quality sign-off are required"
+                        if cm_switches.QUALITY_SIGNOFF_REQUIRED
+                        else "The PM sign-off is required")
                 if change.status == "costing":
                     raise ChangeError(
                         "Customer-relevant changes must go through the quote")
@@ -5573,7 +5577,7 @@ class ChangeService:
             else:
                 sides = [side for side, by in (("pm", c.pm_signed_by),
                                                ("quality", c.quality_signed_by))
-                         if by is None]
+                         if by is None and side in cm_switches.signoff_sides()]
             if c.status in ("approved", "in_implementation"):
                 sides = ChangeService.resign_sides(c, sides, latest)
             for side in sides:
@@ -8610,7 +8614,7 @@ class ChangeService:
                 or not change.customer_relevant
                 or change.customer_response != "accepted"):
             return False
-        if change.pm_signed_by is None or change.quality_signed_by is None:
+        if not cm_switches.signatures_complete(change):
             return False
         if await ChangeService.solid_hard_refusal(session, change, "approved"):
             return False

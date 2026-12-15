@@ -199,7 +199,7 @@ export const salesChapter: ContentChapter = {
             { title: 'A lower price than the last version', body: 'When the version the customer accepts is below the one you sent before it, pick why (higher volume, competitor, goodwill, error in the offer) and say it in a sentence. A Project Management or Management member gives the OK; the approval waits for it.' },
             { title: 'Or "Still talking"', body: 'Set the next contact date (5 working days by default). Your task stays, due on that date. A new price is a new version.' },
             { title: 'Or "Customer declined"', body: 'Name the customer\'s reference or pick the filed mail. This cannot be undone: the change is rejected and you get the task to send the rejection letter.' },
-            { title: 'Sign-offs', body: 'PM and Quality then give their sign-offs. The change is approved on its own with the last of the three.' },
+            { title: 'Sign-offs', body: 'PM then signs off. The change is approved on its own with the PM sign-off (a Quality sign-off is optional).' },
           ],
         },
         { shot: 'sales-customer-response', alt: 'The "Customer answer" block on v2 with "Customer accepted", "Customer declined" and the sign-off buttons below.' },

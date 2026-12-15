@@ -102,6 +102,26 @@ def on(name: str) -> bool:
         raise KeyError(f"Unknown switch group '{name}'")
     return bool(globals()[name])
 
+# Christoph 2026-12-15: "we cancel the quality signoff in general. they
+# should not block". A customer change is approved with the customer's yes and
+# the PM sign-off; at release the PM sign-off covers the latest offer. Quality
+# may still sign (recorded, four eyes kept), but is never owed, never asked and
+# never holds approval or release. True brings back the Quality signature.
+QUALITY_SIGNOFF_REQUIRED = False
+
+
+def signoff_sides() -> tuple[str, ...]:
+    """The sign-off sides a customer change owes: PM always, Quality only
+    while QUALITY_SIGNOFF_REQUIRED is on."""
+    return ("pm", "quality") if QUALITY_SIGNOFF_REQUIRED else ("pm",)
+
+
+def signatures_complete(change) -> bool:
+    """Every owed sign-off is given (not yet bound to an offer version)."""
+    return all((change.pm_signed_by if s == "pm" else change.quality_signed_by)
+               is not None for s in signoff_sides())
+
+
 # Who the scoping room starts from (Christoph 2026-10-28: "standard I say
 # Tool Engineer, APQP, Development, Manufacturing Engineering; the rest is not
 # needed until implementation in most cases; sometimes Packaging, already

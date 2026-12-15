@@ -122,7 +122,7 @@ async def owed_items(session: AsyncSession, changes: list,
             else:
                 sides, latest = [s for s, by in (("pm", c.pm_signed_by),
                                                  ("quality", c.quality_signed_by))
-                                 if by is None], None
+                                 if by is None and s in cm_switches.signoff_sides()], None
             for side in sides:
                 dept = "Project Manager" if side == "pm" else "Quality"
                 other = c.quality_signed_by if side == "pm" else c.pm_signed_by

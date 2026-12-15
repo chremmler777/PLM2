@@ -36,6 +36,15 @@ ACCEPT_EVIDENCE = {"ref": "PO 4500123456", "po_match": "yes", "confirm_total": T
 DECLINE_EVIDENCE = {"ref": "Mail 2026-10-14 customer declined"}
 
 
+@pytest.fixture(autouse=True)
+def _quality_signoff_required(monkeypatch):
+    """The suites written for the two-signature rule run with it on; prod
+    runs with QUALITY_SIGNOFF_REQUIRED off since 2026-12-15 (tested in
+    test_quality_signoff_optional.py, which switches it off)."""
+    from app.services import cm_switches
+    monkeypatch.setattr(cm_switches, "QUALITY_SIGNOFF_REQUIRED", True)
+
+
 @pytest_asyncio.fixture
 async def db_engine(tmp_path):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/test.db")

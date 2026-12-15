@@ -44,8 +44,8 @@ export const qualityChapter: ContentChapter = {
           p:
             'While the change is "Quoted", the "Offer" tab shows two buttons: "PM sign-off" and ' +
             '"Quality sign-off". Once Sales records "Customer accepted", the cockpit\'s "Next step" ' +
-            'says "Sign off (PM and Quality)". Approval needs the customer\'s acceptance and both ' +
-            'sign-offs, and follows on its own with the last of the three.',
+            'asks for the PM sign-off. Since 2026-12-15 the Quality sign-off is optional: it is ' +
+            'recorded when given, but approval and release never wait for it.',
         },
         {
           points: [

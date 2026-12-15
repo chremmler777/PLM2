@@ -72,9 +72,11 @@ async def on_approved(session: AsyncSession, change: ChangeRequest,
             link=_link(change, "timing"))
     if change.customer_relevant and change.start_at_risk_approved_at is not None:
         # §7a: started at risk: both sign-offs and the quote are still owed
-        owed = [ids[n] for n, by in (("Project Manager", change.pm_signed_by),
-                                     ("Quality", change.quality_signed_by))
-                if by is None and n in ids]
+        from app.services import cm_switches
+        owed = [ids[n] for n, side, by in (
+                    ("Project Manager", "pm", change.pm_signed_by),
+                    ("Quality", "quality", change.quality_signed_by))
+                if by is None and n in ids and side in cm_switches.signoff_sides()]
         if owed:
             await NotificationService.notify_team(
                 session, change.project_id, owed, kind="task_new",
