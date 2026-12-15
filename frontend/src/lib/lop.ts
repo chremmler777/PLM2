@@ -203,13 +203,25 @@ export function notBlockingReason(line: Pick<LopLine, 'kind' | 'committed_until'
 
 /** TWOS location: is the tool at KTX? Unknown counts as in house (older feeds send nothing). */
 export function inHouse(location: string | null | undefined): boolean {
-  return !location || location === 'in_production' || location === 'ready'
+  // a tool at an outside shop (external_repair) is ours and has been here: not greyed out (Christoph 2026-12-15)
+  return !location || location === 'in_production' || location === 'ready' || location === 'external_repair'
 }
 
 /** Why a tool is not here, in words; null when it is in house. */
 export function notHereLabel(location: string | null | undefined, lang: 'de' | 'en' = 'en'): string | null {
   if (inHouse(location)) return null
   if (location === 'incoming') return lang === 'de' ? 'noch nicht im Haus' : 'not here yet'
-  if (location === 'external_repair') return lang === 'de' ? 'extern in Reparatur' : 'out for repair'
   return lang === 'de' ? 'nicht im Haus' : 'not in house'
+}
+
+/** "at hitech, back Jan 8" for a tool at an outside shop (TWOS open movement); null when it is here. */
+export function awayLabel(t: { status?: string | null; away_at?: string | null; expected_back?: string | null },
+  lang: 'de' | 'en' = 'en'): string | null {
+  if (!t.away_at && t.status !== 'external_repair') return null
+  const where = t.away_at ?? (lang === 'de' ? 'externer Werkstatt' : 'an outside shop')
+  const back = t.expected_back
+    ? (lang === 'de' ? `, zurueck ${t.expected_back.slice(8, 10)}.${t.expected_back.slice(5, 7)}.${t.expected_back.slice(0, 4)}`
+      : `, back ${shortDay(t.expected_back)}`)
+    : (lang === 'de' ? ', Rueckgabe offen' : ', back date not set')
+  return lang === 'de' ? `extern bei ${where}${back}` : `at ${where}${back}`
 }

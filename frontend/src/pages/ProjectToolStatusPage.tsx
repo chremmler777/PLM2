@@ -15,7 +15,8 @@ import { lopApi, lopKeys } from '../api/lop'
 import { InlineError } from '../components/lop/lopUi'
 import { lopErrorMessage } from '../components/lop/useLopWrite'
 import { btnSm } from '../components/common/buttonStyles'
-import { inHouse, notHereLabel, shortDay } from '../lib/lop'
+import { awayLabel, inHouse, notHereLabel, shortDay } from '../lib/lop'
+import HandoverCell from '../components/lop/LopHandover'
 import type { ToolStage, ToolStatusRow } from '../types/lop'
 
 export type Lang = 'de' | 'en'
@@ -222,6 +223,12 @@ export default function ProjectToolStatusPage() {
                             <span data-testid="tool-status-not-here"
                               className="mt-0.5 inline-block rounded border border-slate-500 px-1 text-[10px] text-slate-300 print:text-slate-700">{notHereLabel(r.location, lang)}</span>
                           )}
+                          {awayLabel({ status: r.location, away_at: r.away_at, expected_back: r.expected_back }, lang) && (
+                            <span data-testid="tool-status-away"
+                              className="mt-0.5 inline-block rounded border border-amber-700 px-1 text-[10px] text-amber-200 print:text-slate-700">
+                              {awayLabel({ status: r.location, away_at: r.away_at, expected_back: r.expected_back }, lang)}</span>
+                          )}
+                          <div className="mt-1"><HandoverCell h={r.handover} lang={lang} /></div>
                         </td>
                         <td className="px-2 py-2 text-center"><Letter v={r.ps} /></td>
                         <td className="px-2 py-2 text-center"><Letter v={r.ts} /></td>

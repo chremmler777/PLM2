@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import LopPanel from './LopPanel'
 import PdbStatusBox, { sortTools } from './PdbStatusBox'
 import { lopLine, lopProject, pdbResponse, pdbTopic } from './lop.fixtures'
-import { blockingKind, inHouse, notBlockingReason, notHereLabel, splitBlocking } from '../../lib/lop'
+import { awayLabel, blockingKind, inHouse, notBlockingReason, notHereLabel, splitBlocking } from '../../lib/lop'
+import HandoverCell from './LopHandover'
 import type { LopProjectResponse, PdbResponse, PdbTool } from '../../types/lop'
 
 const clientMocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() }))
@@ -169,10 +170,13 @@ describe('PdbStatusBox blocking', () => {
 describe('tool location (TWOS)', () => {
   it('in house unless TWOS says incoming or out for repair', () => {
     expect([inHouse(null), inHouse('in_production'), inHouse('ready'), inHouse('incoming'), inHouse('external_repair')])
-      .toEqual([true, true, true, false, false])
+      .toEqual([true, true, true, false, true])          // at an outside shop is ours: not greyed out
     expect(notHereLabel('incoming')).toBe('not here yet')
-    expect(notHereLabel('external_repair', 'de')).toBe('extern in Reparatur')
-    expect(notHereLabel('in_production')).toBeNull()
+    expect(notHereLabel('incoming', 'de')).toBe('noch nicht im Haus')
+    expect(notHereLabel('external_repair')).toBeNull()
+    expect(awayLabel({ status: 'external_repair', away_at: 'hitech', expected_back: '2027-01-08' })).toBe('at hitech, back Jan 8')
+    expect(awayLabel({ status: 'external_repair', away_at: 'hitech', expected_back: '2027-01-08' }, 'de')).toBe('extern bei hitech, zurueck 08.01.2027')
+    expect(awayLabel({ status: 'in_production' })).toBeNull()
   })
 
   it('greys out and marks a tool that is not here', () => {
@@ -185,5 +189,22 @@ describe('tool location (TWOS)', () => {
     expect(marks).toHaveLength(1)
     expect(marks[0].textContent).toBe('not here yet')
     expect(marks[0].closest('tr')!.className).toContain('opacity-60')
+  })
+})
+
+describe('handover state (PDB)', () => {
+  afterEach(cleanup)
+  it('shows a running handover, who it waits on and its blockers', () => {
+    render(<HandoverCell h={{ state: 'running', stage: 'technical', stage_label: 'x', run_date: '2026-12-18',
+      waiting_on: ['Quality'], blockers: ['Molding rejected'] }} />)
+    const c = screen.getByTestId('handover-cell')
+    expect(c.textContent).toContain('Technical handover running')
+    expect(c.textContent).toContain('run Dec 18 · waiting on Quality')
+    expect(screen.getByTestId('handover-blockers').textContent).toContain('Molding rejected')
+  })
+  it('German: ready for the next stage', () => {
+    render(<HandoverCell lang="de" h={{ state: 'ready', stage: 'full', stage_label: 'x', blockers: [] }} />)
+    expect(screen.getByTestId('handover-cell').textContent).toBe('Bereit fuer komplette Uebergabe')
+    expect(screen.queryByTestId('handover-blockers')).toBeNull()
   })
 })

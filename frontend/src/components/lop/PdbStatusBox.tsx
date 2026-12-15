@@ -13,9 +13,10 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Flag } from 'lucide-react'
 import { lopApi, lopKeys } from '../../api/lop'
 import Dialog from '../common/Dialog'
-import { BLOCKING_LABEL, PDB_SCHEDULE_URL, escalationLabel, inHouse, notHereLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, shortDay, splitBlocking } from '../../lib/lop'
+import { BLOCKING_LABEL, PDB_SCHEDULE_URL, awayLabel, escalationLabel, inHouse, notHereLabel, notBlockingReason, pdbToolUrl, pdbTopicUrl, shortDay, splitBlocking } from '../../lib/lop'
 import type { LopLine, PdbResponse, PdbTool, PdbTopicCounts } from '../../types/lop'
 import RequestSamplingDialog from './RequestSamplingDialog'
+import HandoverCell from './LopHandover'
 
 const OPEN_KEY = 'plm2.lop.pdbBoxOpen'
 const HIDE_AA_KEY = 'plm2.lop.pdbHideAA'
@@ -258,10 +259,16 @@ function TopicsDialog({ projectId, pdb, tool, onClose, unfold = false }: {
             if (part !== 'blocking' && n === 0) return null
             const folded = part === 'placeholder' && !showPlaceholders
             return (
-              <tbody key={part} data-testid={`pdb-topics-part-${part}`}>
+              <tbody key={part} data-testid={`pdb-topics-part-${part}`}
+                className={part === 'blocking'
+                  ? 'bg-red-950/40 [&>tr>td:first-child]:border-l-4 [&>tr>td:first-child]:border-red-500 [&>tr>td:first-child]:pl-2'
+                  : 'text-slate-400 [&_td]:text-slate-400'}>
                 <tr>
-                  <td colSpan={tool == null ? 6 : 5} className={`pb-1 pt-3 text-xs font-semibold ${part === 'blocking' ? 'text-red-200' : 'text-slate-300'}`}>
+                  <td colSpan={tool == null ? 6 : 5} className={part === 'blocking'
+                    ? 'pb-1.5 pt-2.5 text-sm font-bold uppercase tracking-wide text-red-200'
+                    : `pb-1 text-xs font-semibold text-slate-300 ${part === 'not_blocking' ? 'border-t-2 border-slate-500 pt-6' : 'pt-4'}`}>
                     {BLOCKING_LABEL[part]} ({n})
+                    {part === 'blocking' && n > 0 && <span className="ml-2 text-xs font-normal normal-case tracking-normal text-red-300">these hold the next status step</span>}
                     {part === 'placeholder' && (
                       <button type="button" data-testid="pdb-topics-placeholders-toggle" aria-expanded={!folded}
                         onClick={() => setShowPlaceholders((v) => !v)}
@@ -404,6 +411,7 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
               <th className="py-1 pr-3 font-medium">Process</th>
               <th className="py-1 pr-3 font-medium">Tool status</th>
               <th className="py-1 pr-3 font-medium">Next sampling</th>
+              <th className="py-1 pr-3 font-medium" title="From PDB: a running handover and who it waits on, or whether the next one may start and what blocks it">Handover</th>
               <th className="py-1 pr-3 font-medium" title="Open PDB topics that hold the next status step (no placeholders, nothing committed to a date)">Blocking topics</th>
               <th className="py-1 pr-3 font-medium" title="Open PDB topics that do not hold the next status step: committed to a date, or template placeholders nobody filled">Not blocking</th>
               <th className="py-1 font-medium">Oldest</th>
@@ -433,11 +441,16 @@ export default function PdbStatusBox({ pdb, loading = false, error = null, proje
                     <span data-testid="pdb-tool-not-here" title="Location from TWOS: the tool is not at KTX"
                       className="ml-1.5 whitespace-nowrap rounded border border-slate-500 px-1 text-[10px] text-slate-300">{notHereLabel(tool.status)}</span>
                   )}
+                  {awayLabel(tool) && (
+                    <span data-testid="pdb-tool-away" title={`Ours, at an outside shop${tool.away_since ? ` since ${shortDay(tool.away_since)}` : ''} (TWOS)`}
+                      className="ml-1.5 whitespace-nowrap rounded border border-amber-700 px-1 text-[10px] text-amber-200">{awayLabel(tool)}</span>
+                  )}
                 </td>
                 <td className="py-1 pr-3"><Letter value={tool.ps} label="Process status" /></td>
                 <td className="py-1 pr-3"><Letter value={tool.ts} label="Tool status" /></td>
                 <td className="py-1 pr-3"><NextSampling tool={tool}
                   onRequest={canRequest && projectId != null ? () => setRequestFor(tool) : undefined} /></td>
+                <td className="py-1 pr-3"><HandoverCell h={tool.handover} /></td>
                 <td className="py-1 pr-3 tabular-nums">
                   {(tool.open_topics ?? 0) > 0 ? (
                     <button type="button" data-testid="pdb-tool-topics" title="Show what is open on this tool"

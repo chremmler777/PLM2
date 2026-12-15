@@ -134,10 +134,29 @@ export interface PdbTool {
   open_topics?: number
   /** TWOS location: in_production / ready = in house, incoming = not arrived yet, external_repair = out. */
   status?: string | null
+  /** TWOS: the tool is at an outside shop (open movement): where, since, back by. */
+  away_at?: string | null
+  away_since?: string | null
+  expected_back?: string | null
+  /** PDB: a running handover, or what blocks the next one; null when not near a handover. */
+  handover?: PdbHandover | null
   /** The next sampling on PDB's calendar that has not ended (never a cancelled one). */
   next_sampling?: PdbNextSampling | null
   /** Monday of the week of an open sampling wish that has no slot yet. */
   sampling_requested_week?: string | null
+}
+
+export interface PdbHandover {
+  /** running: acceptance under way; ready: may start; blocked: something stops the start */
+  state: 'running' | 'ready' | 'blocked'
+  stage: 'technical' | 'full'
+  stage_label: string
+  run_date?: string | null
+  run_shift?: number | null
+  run_machine?: string | null
+  /** Running only: the owners who have not answered yet. */
+  waiting_on?: string[]
+  blockers: string[]
 }
 
 export interface PdbNextSampling {
@@ -205,6 +224,9 @@ export interface ToolStatusRow {
   sampling_requested_week: string | null
   /** TWOS location, as PdbTool.status. */
   location?: string | null
+  away_at?: string | null
+  expected_back?: string | null
+  handover?: PdbHandover | null
 }
 
 export interface ToolStatusLegend {

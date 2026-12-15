@@ -167,6 +167,9 @@ def tool_rows(status: dict, topics: list[dict], lines: list[dict]) -> list[dict]
             "tool_number": number, "tool_name": tool.get("tool_name"),
             # TWOS location: in_production / ready = in house, incoming = not arrived, external_repair = out
             "location": tool.get("status"),
+            "away_at": tool.get("away_at"), "expected_back": tool.get("expected_back"),
+            # PDB: running handover (who it waits on, blockers) or what blocks the next one
+            "handover": tool.get("handover"),
             "ps": _letter(tool.get("ps")), "ts": _letter(tool.get("ts")),
             "stage": stage, "meaning": {"de": STAGES[stage][1], "en": STAGES[stage][2]},
             **c,
