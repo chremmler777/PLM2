@@ -205,10 +205,11 @@ describe('orthoZoomAbout (parallel projection)', () => {
 })
 
 describe('snapUp', () => {
-  it('is world Y for side views and Z for top / bottom', () => {
-    expect(snapUp(new Vector3(0, 0, 1)).toArray()).toEqual([0, 1, 0])
-    expect(snapUp(new Vector3(0, 1, 0)).toArray()).toEqual([0, 0, -1])
-    expect(snapUp(new Vector3(0, -1, 0)).toArray()).toEqual([0, 0, 1])
+  it('is Z (car up) for side views and X for top / bottom', () => {
+    expect(snapUp(new Vector3(-1, 0, 0)).toArray()).toEqual([0, 0, 1])
+    expect(snapUp(new Vector3(0, 1, 0)).toArray()).toEqual([0, 0, 1])
+    expect(snapUp(new Vector3(0, 0, 1)).toArray()).toEqual([1, 0, 0])
+    expect(snapUp(new Vector3(0, 0, -1)).toArray()).toEqual([-1, 0, 0])
   })
 })
 

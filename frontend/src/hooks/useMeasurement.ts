@@ -26,6 +26,12 @@ const SNAP_PX = 10
 /** How far (screen pixels) a click may be from a hole rim to snap to its centre. */
 const HOLE_PX = 30
 
+/** Cut planes that hide part of the hit object. */
+function cutOf(hit: THREE.Intersection): THREE.Plane[] {
+  const material = (hit.object as THREE.Mesh).material
+  return (Array.isArray(material) ? material[0] : material)?.clippingPlanes ?? []
+}
+
 export function useMeasurement(
   scene: THREE.Group | null,
   enabled: boolean
@@ -53,7 +59,16 @@ export function useMeasurement(
     )
     raycasterRef.current.setFromCamera(ndc, camera)
     const hits = raycasterRef.current.intersectObject(scene, true)
-    return hits.find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible) ?? null
+    const hit = hits.find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible && !cutOf(h).some((p) => p.distanceToPoint(h.point) < 0))
+    if (!hit) return null
+    // The wall seen from inside = the cut face is clicked: the point lies on the cut plane.
+    const cut = cutOf(hit)[0]
+    const outward = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld)
+    if (cut && outward && outward.dot(raycasterRef.current.ray.direction) > 0) {
+      const onCut = raycasterRef.current.ray.intersectPlane(cut, new THREE.Vector3())
+      if (onCut) return { ...hit, point: onCut, faceIndex: undefined, face: null }
+    }
+    return hit
   }
 
   /** Snap for a hit: hole centre (clicks only, needs the cached rims), else corner / edge midpoint of the hit triangle. */

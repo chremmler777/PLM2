@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { solidBounds } from '../lib/cadPivot'
 
 export function useCutPlane(
   scene: THREE.Group | null,
   active: boolean,
   axis: 'x' | 'y' | 'z',
-  position: number
+  position: number,
+  /** Solid and wireframe have their own materials: cut again after a switch. */
+  viewMode?: string
 ) {
   const clippingPlanes = useRef<THREE.Plane[]>([])
   const materialBackups = useRef<Map<THREE.Material, boolean>>(new Map())
@@ -21,7 +24,7 @@ export function useCutPlane(
         new THREE.Vector3(0, 0, 1)
 
       // Get scene bounds to normalize position
-      const bbox = new THREE.Box3().setFromObject(scene)
+      const bbox = solidBounds(scene)
       const size = bbox.getSize(new THREE.Vector3())
       const center = bbox.getCenter(new THREE.Vector3())
 
@@ -43,7 +46,7 @@ export function useCutPlane(
 
       // Apply clipping planes to all materials
       scene.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.material) {
+        if ((child instanceof THREE.Mesh || child instanceof THREE.LineSegments) && child.material) {
           const materials = Array.isArray(child.material) ? child.material : [child.material]
 
           materials.forEach((material) => {
@@ -62,7 +65,7 @@ export function useCutPlane(
     } else {
       // Disable clipping planes
       scene.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.material) {
+        if ((child instanceof THREE.Mesh || child instanceof THREE.LineSegments) && child.material) {
           const materials = Array.isArray(child.material) ? child.material : [child.material]
 
           materials.forEach((material) => {
@@ -75,7 +78,7 @@ export function useCutPlane(
       clippingPlanes.current = []
       materialBackups.current.clear()
     }
-  }, [scene, active, axis, position])
+  }, [scene, active, axis, position, viewMode])
 
   // Enable local clipping on the renderer (handled by Canvas component)
   // This will be done via useThree() in the CutPlane component

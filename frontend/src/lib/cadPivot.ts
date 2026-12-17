@@ -189,9 +189,10 @@ export function orthoZoomAbout(
   return { zoom: newZoom, shift: perp.multiplyScalar(1 - zoom / newZoom) }
 }
 
-/** Camera up vector for a snapped view direction (camera sits at target + dir): world Y up, except looking straight down / up. */
+/** Camera up vector for a snapped view direction (camera sits at target + dir). Our CAD data is in car
+ *  position: Z up; looking straight down / up, the rear / front of the car (X) is at the top. */
 export function snapUp(dir: Vector3): Vector3 {
   const d = dir.clone().normalize()
-  if (Math.abs(d.y) > 0.99) return new Vector3(0, 0, d.y > 0 ? -1 : 1)
-  return new Vector3(0, 1, 0)
+  if (Math.abs(d.z) > 0.99) return new Vector3(d.z > 0 ? 1 : -1, 0, 0)
+  return new Vector3(0, 0, 1)
 }

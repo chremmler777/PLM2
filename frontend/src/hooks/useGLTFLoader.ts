@@ -3,6 +3,7 @@ import * as THREE from 'three'
 // @ts-ignore - GLTFLoader types are not always properly exported
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { solidBounds } from '../lib/cadPivot'
+import { applyPartLook } from '../lib/partLook'
 
 export interface SceneNode {
   id: string
@@ -139,6 +140,9 @@ export function useGLTFLoader(url: string | null): UseGLTFLoaderResult {
             // Build scene tree
             const tree = buildSceneTree(scene)
 
+            // Edges and shading; after the tree, so edge lines are not listed as objects
+            applyPartLook(scene)
+
             setScene(scene)
             setSceneTree(tree)
             setIsLoading(false)
@@ -191,7 +195,7 @@ export function useGLTFLoader(url: string | null): UseGLTFLoaderResult {
  */
 function disposeScene(scene: THREE.Group | THREE.Object3D): void {
   scene.traverse((child) => {
-    if (child instanceof THREE.Mesh) {
+    if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
       // Dispose geometry
       if (child.geometry) {
         child.geometry.dispose()
