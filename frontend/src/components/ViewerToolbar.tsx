@@ -1,4 +1,6 @@
 
+import { VIEWS, type ViewName } from '../lib/cadViews'
+
 interface ViewerToolbarProps {
   viewMode: 'solid' | 'wireframe'
   onViewModeChange: (mode: 'solid' | 'wireframe') => void
@@ -10,7 +12,10 @@ interface ViewerToolbarProps {
   onMeasureToggle: () => void
   isCutPlaneActive: boolean
   onCutPlaneToggle: () => void
-  onResetView: () => void
+  /** Fixed view, or null = fit the part into the window without turning it. */
+  onView: (name: ViewName | null) => void
+  showEdges: boolean
+  onShowEdgesChange: (show: boolean) => void
   /** Parallel (CAD default) or perspective projection. */
   projection?: 'ortho' | 'persp'
   onProjectionToggle?: () => void
@@ -27,7 +32,9 @@ export default function ViewerToolbar({
   onMeasureToggle,
   isCutPlaneActive,
   onCutPlaneToggle,
-  onResetView,
+  onView,
+  showEdges,
+  onShowEdgesChange,
   projection,
   onProjectionToggle,
 }: ViewerToolbarProps) {
@@ -59,7 +66,16 @@ export default function ViewerToolbar({
         </button>
       </div>
 
-      {/* Grid Toggle */}
+      {/* Edges and Grid Toggle */}
+      <label className="flex items-center gap-1 cursor-pointer text-xs" title="Show the part edges">
+        <input
+          type="checkbox"
+          checked={showEdges}
+          onChange={(e) => onShowEdgesChange(e.target.checked)}
+          className="w-3 h-3"
+        />
+        <span className="text-slate-400">Edges</span>
+      </label>
       <label className="flex items-center gap-1 cursor-pointer text-xs border-r border-slate-700 pr-3">
         <input
           type="checkbox"
@@ -96,14 +112,26 @@ export default function ViewerToolbar({
         ✂️ Cut
       </button>
 
-      {/* Reset View Button */}
-      <button
-        onClick={onResetView}
-        className="px-3 py-1 text-xs font-medium rounded bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors border-r border-slate-700 pr-3"
-        title="Reset camera to home position"
-      >
-        🏠 Reset
-      </button>
+      {/* Fixed views (car position) and Fit */}
+      <div role="group" aria-label="Views" className="flex flex-wrap gap-1 border-x border-slate-700 px-3">
+        {VIEWS.map((v) => (
+          <button
+            key={v.name}
+            onClick={() => onView(v.name)}
+            className="px-2 py-1 text-xs font-medium rounded bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors"
+            title={v.title}
+          >
+            {v.label}
+          </button>
+        ))}
+        <button
+          onClick={() => onView(null)}
+          className="px-2 py-1 text-xs font-medium rounded bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors"
+          title="Show the whole part without turning it"
+        >
+          Fit
+        </button>
+      </div>
 
       {/* Projection: parallel like CAD, or perspective */}
       {onProjectionToggle && (
@@ -135,15 +163,18 @@ export default function ViewerToolbar({
       <div className="flex-1" />
 
       {/* Instructions */}
-      <div className="text-xs text-slate-400 max-w-xs">
-        <span title="Mouse: left or middle drag = rotate about the point you grab, scroll = zoom at the cursor, right drag or Shift+middle = pan, view cube (bottom right) = standard views">
-          🖱️ Left/Middle: rotate • Scroll: zoom • Right: pan • Cube: views
-        </span>
-        <span className="mx-2">|</span>
-        <span title="Keyboard Shortcuts: F=fullscreen, S=solid, W=wireframe, G=grid, M=measure, C=cut, Esc=close">
-          ⌨️ F/S/W/G/M/C/Esc
-        </span>
-      </div>
+      <span
+        className="text-xs text-slate-400 cursor-help"
+        title={[
+          'Left or middle drag: rotate about the point you grab',
+          'Scroll: zoom at the cursor',
+          'Right drag or Shift + middle: pan',
+          'View cube (bottom right): views',
+          'Keys: F fullscreen, S solid, W wireframe, G grid, M measure, C cut, Esc close',
+        ].join('\n')}
+      >
+        🖱️ Mouse and keys
+      </span>
     </div>
   )
 }

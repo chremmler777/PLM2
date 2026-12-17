@@ -20,6 +20,7 @@ interface BoundingBoxInfo {
 interface ModelProps {
   url: string
   viewMode?: 'solid' | 'wireframe'
+  showEdges?: boolean
   cutPlaneActive?: boolean
   cutPlaneAxis?: 'x' | 'y' | 'z'
   cutPlanePosition?: number
@@ -35,6 +36,7 @@ interface ModelProps {
 export function Model({
   url,
   viewMode = 'solid',
+  showEdges = true,
   cutPlaneActive = false,
   cutPlaneAxis = 'y',
   cutPlanePosition = 0,
@@ -50,10 +52,10 @@ export function Model({
   const { scene, sceneTree, isLoading, error } = useGLTFLoader(url)
 
   // Apply view mode changes
-  useViewMode(scene, viewMode)
+  useViewMode(scene, viewMode, showEdges)
 
   // Apply cut plane
-  useCutPlane(scene, cutPlaneActive, cutPlaneAxis, cutPlanePosition)
+  useCutPlane(scene, cutPlaneActive, cutPlaneAxis, cutPlanePosition, viewMode)
 
   // Apply measurement tool
   const { result: measurementResult, clearMeasurement } = useMeasurement(scene, isMeasuring)

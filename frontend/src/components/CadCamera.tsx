@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, forwardRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { GizmoHelper, GizmoViewcube } from '@react-three/drei'
-import { snapUp } from '../lib/cadPivot'
+import { CUBE_FACES, CUBE_TURN, fitExtent, viewQuat } from '../lib/cadViews'
 
 export type Projection = 'ortho' | 'persp'
 
@@ -13,12 +13,17 @@ interface ControlsLike {
   target: THREE.Vector3
   object: THREE.Camera
   update: () => unknown
+  enableDamping?: boolean
 }
 
 export interface CadCameraHandle {
   /** Snap to a view direction (camera at target + dir), upright, animated. */
   snapTo: (dir: THREE.Vector3) => void
+  /** Show the whole part: from `from` (seen from its middle, upright), or from where the eye is now. */
+  fit: (box: { center: [number, number, number]; size: [number, number, number] }, from?: THREE.Vector3, animate?: boolean) => void
 }
+
+interface Pose { q: THREE.Quaternion; target: THREE.Vector3; dist: number; zoom: number }
 
 interface CadCameraProps {
   projection: Projection
@@ -27,6 +32,25 @@ interface CadCameraProps {
   modelSize: number
   /** View cube in the corner (off while snapshots must stay clean is not needed: it is a separate HUD scene). */
   showCube?: boolean
+}
+
+function pose(controls: ControlsLike): Pose {
+  const cam = controls.object as THREE.PerspectiveCamera
+  return {
+    q: cam.quaternion.clone(), target: controls.target.clone(),
+    dist: Math.max(cam.position.distanceTo(controls.target), 1e-6), zoom: cam.zoom,
+  }
+}
+
+function place(controls: ControlsLike, p: Pose) {
+  const cam = controls.object as THREE.PerspectiveCamera
+  controls.target.copy(p.target)
+  cam.position.copy(p.target).add(new THREE.Vector3(0, 0, p.dist).applyQuaternion(p.q))
+  cam.up.set(0, 1, 0).applyQuaternion(p.q)
+  cam.quaternion.copy(p.q)
+  cam.zoom = p.zoom
+  cam.updateProjectionMatrix()
+  controls.update()
 }
 
 /**
@@ -43,7 +67,21 @@ export const CadCamera = forwardRef<CadCameraHandle, CadCameraProps>(function Ca
   const size = useThree((s) => s.size)
   const camera = useThree((s) => s.camera)
   const pendingTarget = useRef<THREE.Vector3 | null>(null)
-  const anim = useRef<{ q0: THREE.Quaternion; q1: THREE.Quaternion; t: number; dist: number } | null>(null)
+  const anim = useRef<{ from: Pose; to: Pose; t: number } | null>(null)
+
+  const moveTo = (controls: ControlsLike, to: Pose, animate: boolean) => {
+    // Leftover damped pan / rotate must not push the new view away.
+    const damping = controls.enableDamping
+    controls.enableDamping = false
+    controls.update()
+    controls.enableDamping = damping
+    if (animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      anim.current = { from: pose(controls), to, t: 0 }
+    } else {
+      anim.current = null
+      place(controls, to)
+    }
+  }
 
   // Switch projection, keeping pose and apparent size.
   useEffect(() => {
@@ -79,7 +117,7 @@ export const CadCamera = forwardRef<CadCameraHandle, CadCameraProps>(function Ca
   }, [projection]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // OrbitControls is rebuilt for the new camera with target (0,0,0): give it back the old target.
-  useFrame(() => {
+  useFrame((_, delta) => {
     const controls = controlsRef.current
     if (pendingTarget.current && controls && controls.object === camera) {
       controls.target.copy(pendingTarget.current)
@@ -89,14 +127,14 @@ export const CadCamera = forwardRef<CadCameraHandle, CadCameraProps>(function Ca
     }
     const a = anim.current
     if (!a || !controls) return
-    a.t = Math.min(1, a.t + 1 / 14) // about a quarter second at 60 fps
+    a.t = Math.min(1, a.t + delta / 0.25) // a quarter second, also on a slow machine
     const k = a.t * a.t * (3 - 2 * a.t)
-    const q = a.q0.clone().slerp(a.q1, k)
-    const back = new THREE.Vector3(0, 0, 1).applyQuaternion(q)
-    camera.position.copy(controls.target).add(back.multiplyScalar(a.dist))
-    camera.up.set(0, 1, 0).applyQuaternion(q)
-    camera.quaternion.copy(q)
-    controls.update()
+    place(controls, {
+      q: a.from.q.clone().slerp(a.to.q, k),
+      target: a.from.target.clone().lerp(a.to.target, k),
+      dist: a.from.dist * (a.to.dist / a.from.dist) ** k,
+      zoom: a.from.zoom * (a.to.zoom / a.from.zoom) ** k,
+    })
     if (a.t >= 1) anim.current = null
   })
 
@@ -104,18 +142,40 @@ export const CadCamera = forwardRef<CadCameraHandle, CadCameraProps>(function Ca
   snapRef.current = (dir) => {
     const controls = controlsRef.current
     if (!controls) return
-    const d = dir.clone().normalize()
-    const dist = camera.position.distanceTo(controls.target)
-    const m = new THREE.Matrix4().lookAt(d.clone().multiplyScalar(dist), new THREE.Vector3(), snapUp(d))
-    anim.current = { q0: camera.quaternion.clone(), q1: new THREE.Quaternion().setFromRotationMatrix(m), t: 0, dist }
+    const from = pose(controls)
+    moveTo(controls, { ...from, q: viewQuat(dir) }, true)
   }
 
-  useImperativeHandle(ref, () => ({ snapTo: (dir) => snapRef.current(dir) }), [])
+  const fitRef = useRef<CadCameraHandle['fit']>(() => {})
+  fitRef.current = (box, from, animate = true) => {
+    const controls = controlsRef.current
+    if (!controls) return
+    const now = pose(controls)
+    const q = from ? viewQuat(from) : now.q
+    const { height, depth } = fitExtent(box.size, q, size.width / Math.max(size.height, 1))
+    const maxDim = Math.max(...box.size) || 1
+    const cam = controls.object as THREE.OrthographicCamera & THREE.PerspectiveCamera
+    // Parallel: the zoom sets the scale, the distance only has to clear the part.
+    const dist = cam.isOrthographicCamera
+      ? maxDim * 3
+      : height / (2 * Math.tan((cam.fov * Math.PI) / 360)) + depth / 2
+    const zoom = cam.isOrthographicCamera ? (cam.top - cam.bottom) / height : cam.zoom
+    cam.near = cam.isOrthographicCamera ? -maxDim * 50 : Math.max(dist / 1000, 1e-4)
+    cam.far = cam.isOrthographicCamera ? maxDim * 80 : dist * 10 + maxDim * 10
+    moveTo(controls, { q, target: new THREE.Vector3(...box.center), dist, zoom }, animate)
+  }
+
+  useImperativeHandle(ref, () => ({
+    snapTo: (dir) => snapRef.current(dir),
+    fit: (...args) => fitRef.current(...args),
+  }), [])
 
   if (!showCube) return null
   return (
     <GizmoHelper alignment="bottom-right" margin={[70, 70]}>
+      <group quaternion={CUBE_TURN}>
       <GizmoViewcube
+        faces={CUBE_FACES}
         color="#e2e8f0"
         textColor="#0f172a"
         strokeColor="#475569"
@@ -127,10 +187,11 @@ export const CadCamera = forwardRef<CadCameraHandle, CadCameraProps>(function Ca
           const dir = obj.position.lengthSq() > 1e-9
             ? obj.position.clone()
             : e.face?.normal?.clone() ?? new THREE.Vector3(0, 0, 1)
-          snapRef.current(dir)
+          snapRef.current(dir.applyQuaternion(CUBE_TURN))
           return null
         }}
       />
+      </group>
     </GizmoHelper>
   )
 })

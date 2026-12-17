@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { setEdgesVisible } from '../lib/partLook'
 
-export function useViewMode(scene: THREE.Group | null, viewMode: 'solid' | 'wireframe') {
+export function useViewMode(scene: THREE.Group | null, viewMode: 'solid' | 'wireframe', showEdges = true) {
   const originalMaterials = useRef<Map<THREE.Mesh, THREE.Material | THREE.Material[]>>(new Map())
 
   useEffect(() => {
@@ -32,4 +33,8 @@ export function useViewMode(scene: THREE.Group | null, viewMode: 'solid' | 'wire
       }
     })
   }, [scene, viewMode])
+
+  useEffect(() => {
+    if (scene) setEdgesVisible(scene, showEdges && viewMode === 'solid')
+  }, [scene, viewMode, showEdges])
 }

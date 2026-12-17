@@ -6,13 +6,14 @@ import { Model } from './Model'
 import ViewerToolbar from './ViewerToolbar'
 import { CutPlane } from './CutPlane'
 import { CadPivot } from './CadPivot'
-import { CadCamera, PERSP_FOV, type CadCameraHandle, type Projection } from './CadCamera'
+import { CadCamera, type CadCameraHandle, type Projection } from './CadCamera'
 import { CutPlaneControls } from './CutPlaneControls'
 import { ObjectTree } from './ObjectTree'
 import { MeasurementReadout } from './MeasurementReadout'
 import { SceneNode } from '../hooks/useGLTFLoader'
 import { useTheme } from '../contexts/ThemeContext'
 import { API_BASE_URL } from '../api/client'
+import { viewFrom, type ViewName } from '../lib/cadViews'
 import { captureFrame, SNAPSHOT_HIDDEN_NAME } from '../lib/canvasCapture'
 import type { CaptureFn } from '../lib/thumbnail'
 
@@ -62,6 +63,7 @@ export default function Viewer3D({
 
   // Viewer state
   const [showGrid, setShowGrid] = useState(true)
+  const [showEdges, setShowEdges] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [viewMode, setViewMode] = useState<'solid' | 'wireframe'>('solid')
   const [isMeasuring, setIsMeasuring] = useState(false)
@@ -109,6 +111,7 @@ export default function Viewer3D({
         const prefs = JSON.parse(savedPrefs)
         if (prefs.viewMode) setViewMode(prefs.viewMode)
         if (prefs.showGrid !== undefined) setShowGrid(prefs.showGrid)
+        if (prefs.showEdges !== undefined) setShowEdges(prefs.showEdges)
         if (prefs.showObjectTree !== undefined) setShowObjectTree(prefs.showObjectTree)
       }
     } catch (e) {
@@ -122,13 +125,14 @@ export default function Viewer3D({
       const prefs = {
         viewMode,
         showGrid,
+        showEdges,
         showObjectTree
       }
       localStorage.setItem('viewer3d_prefs', JSON.stringify(prefs))
     } catch (e) {
       console.warn('Failed to save viewer preferences:', e)
     }
-  }, [viewMode, showGrid, showObjectTree])
+  }, [viewMode, showGrid, showEdges, showObjectTree])
 
   useEffect(() => {
     if (assemblyMode) {
@@ -224,46 +228,17 @@ export default function Viewer3D({
     }
   }, [assemblyMode, models, modelTrees])
 
-  // Fit camera to the model's bounding box: orbit target = part centre, so a
-  // plain orbit (touch, keyboard) turns the part about its own middle.
-  const fitView = useCallback(() => {
-    const controls = orbitControlsRef.current
-    const camera = controls?.object
-    if (!controls || !camera || !boundingBox) return
-    const { center, size } = boundingBox
-    const maxDim = Math.max(size[0], size[1], size[2]) || 1
-    const isOrtho = camera.isOrthographicCamera === true
-    const fov = (camera.fov ?? PERSP_FOV) * (Math.PI / 180) // Convert to radians
-    // Parallel projection: the distance only has to clear the part; the scale is the zoom.
-    const distance = isOrtho ? maxDim * 3 : Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.5
-
-    // Flush leftover damped pan/rotate so it does not drift the fitted view.
-    const damping = controls.enableDamping
-    controls.enableDamping = false
-    controls.update()
-    controls.enableDamping = damping
-
-    controls.target.set(center[0], center[1], center[2])
-    // Free rotation tilts the camera's up vector; the fitted view starts upright again.
-    camera.up.set(0, 1, 0)
-    // Position camera to view from diagonal
-    const d = distance / Math.sqrt(2)
-    camera.position.set(center[0] + d, center[1] + d, center[2] + d)
-    if (isOrtho) {
-      camera.zoom = (camera.top - camera.bottom) / (maxDim * 1.4)
-      camera.near = -maxDim * 50
-      camera.far = maxDim * 50 + distance * 10
-    } else {
-      camera.near = Math.max(distance / 1000, 1e-4)
-      camera.far = distance * 10
-    }
-    camera.updateProjectionMatrix()
-    controls.update()
+  // Whole part in the window: from a fixed view, or (Fit) from where the eye is now.
+  const showView = useCallback((name: ViewName | null, animate = true) => {
+    if (boundingBox) cadCameraRef.current?.fit(boundingBox, name ? viewFrom(name) : undefined, animate)
   }, [boundingBox])
 
   useEffect(() => {
-    if (!loading) fitView()
-  }, [fitView, loading])
+    if (!loading) showView('iso', false)
+  }, [showView, loading])
+
+  // The grid is the floor under the part (Z up).
+  const floor = boundingBox ? boundingBox.center[2] - boundingBox.size[2] / 2 : 0
 
   // Snapshot: hand out a capture once the model is loaded, the camera fitted
   // and a frame drawn; null again as soon as that no longer holds.
@@ -394,9 +369,6 @@ export default function Viewer3D({
     return () => window.removeEventListener('keydown', handleKeydown)
   }, [showGrid, isMeasuring, isCutPlaneActive])
 
-  // Reset view (toolbar Home button): back to the fitted diagonal view
-  const handleResetView = fitView
-
   return (
     <div ref={containerRef} className="w-full h-full flex flex-col relative">
       {/* Loading Overlay - shown on top of Canvas while loading */}
@@ -421,7 +393,9 @@ export default function Viewer3D({
         onMeasureToggle={() => setIsMeasuring(!isMeasuring)}
         isCutPlaneActive={isCutPlaneActive}
         onCutPlaneToggle={() => setIsCutPlaneActive(!isCutPlaneActive)}
-        onResetView={handleResetView}
+        onView={showView}
+        showEdges={showEdges}
+        onShowEdgesChange={setShowEdges}
         projection={projection}
         onProjectionToggle={toggleProjection}
       />
@@ -486,6 +460,7 @@ export default function Viewer3D({
                     <Model
                       url={m.url}
                       viewMode={viewMode}
+                      showEdges={showEdges}
                       cutPlaneActive={isCutPlaneActive}
                       cutPlaneAxis={cutPlaneAxis}
                       cutPlanePosition={cutPlanePosition}
@@ -505,6 +480,7 @@ export default function Viewer3D({
               <Model
                 url={modelUrl}
                 viewMode={viewMode}
+                showEdges={showEdges}
                 cutPlaneActive={isCutPlaneActive}
                 cutPlaneAxis={cutPlaneAxis}
                 cutPlanePosition={cutPlanePosition}
@@ -563,6 +539,9 @@ export default function Viewer3D({
               {showGrid && (
                 <Grid
                   name={SNAPSHOT_HIDDEN_NAME}
+                  position={[0, 0, floor]}
+                  rotation={[Math.PI / 2, 0, 0]}
+                  side={THREE.DoubleSide}
                   args={[30, 30]}
                   cellSize={1}
                   cellColor={resolvedTheme === 'dark' ? '#1f2937' : '#e5e7eb'}
@@ -572,7 +551,9 @@ export default function Viewer3D({
                   fadeStrength={1}
                 />
               )}
-              <axesHelper args={[5]} />
+              {showGrid && boundingBox && (
+                <axesHelper args={[1.5]} position={boundingBox.center.map((c, i) => c - boundingBox.size[i] / 2) as [number, number, number]} />
+              )}
 
               {/* Background */}
               <color attach="background" args={[resolvedTheme === 'dark' ? '#0f172a' : '#f9fafb']} />
